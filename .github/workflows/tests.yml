@@ -19,10 +19,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup PHP
+      - name: Setup PHP 8.4 (same as the server)
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
+          extensions: mbstring, intl, gd, zip, fileinfo, pdo_sqlite, sqlite3, bcmath
           tools: composer:v2
           coverage: none
 
@@ -30,9 +31,21 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+          cache: npm
 
-      - name: Setup Application
-        run: composer setup
+      # Not `composer setup`: it migrates the MariaDB in .env, which this runner does not have.
+      # The tests use in-memory SQLite.
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          npm ci
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      - name: Build front-end assets
+        run: npm run build
 
       - name: Run CI Checks
-        run: composer ci:check
+        run: |
+          composer ci:check
+          npm test
