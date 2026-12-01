@@ -114,7 +114,7 @@ hour is over). The reply to the caller never changes. Registered machines are ne
 3. Upload the **contents** of `build\deploy\` into
    `/home/u882878513/domains/hrm.luminocrm.online/public_html` with the uploader
    (it replaces the document root; `shared/` is outside it and untouched).
-   What is in there: `app bootstrap config database public resources/views routes deploy
+   What is in there: `app bootstrap config database public resources/views resources/changelog.php routes deploy
    storage(skeleton) vendor artisan composer.json composer.lock .htaccess`.
    Not in there: `.env*`, `node_modules`, `package.json`, `tests`, `docs`,
    `scripts`, `resources/js`, `resources/css`, dev dependencies.

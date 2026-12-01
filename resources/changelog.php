@@ -18,6 +18,14 @@
 
 return [
     [
+        'version' => '1.2.1',
+        'date' => '2026-12-01',
+        'title' => 'Updates screen shows the versions on the live site',
+        'changes' => [
+            ['fixed', 'System › Updates showed version 0.0.0 and an empty "What\'s new" list on the live site, and so never offered an update. The list of versions now reaches the server with every deploy.'],
+        ],
+    ],
+    [
         'version' => '1.2.0',
         'date' => '2026-12-01',
         'title' => 'Install Lumino HRM as an app',

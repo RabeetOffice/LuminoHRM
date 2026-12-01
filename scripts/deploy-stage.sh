@@ -38,9 +38,10 @@ for item in app bootstrap config database public routes deploy artisan composer.
 done
 [ -e lang ] && cp -R lang "$STAGE/"
 
-# resources: only the Blade views (js/css are compiled into public/build)
+# resources: only the Blade views and the changelog that System > Updates reads (js/css are compiled into public/build)
 mkdir -p "$STAGE/resources"
 cp -R resources/views "$STAGE/resources/views"
+cp resources/changelog.php "$STAGE/resources/changelog.php"
 [ -e resources/lang ] && cp -R resources/lang "$STAGE/resources/lang"
 
 # storage skeleton (only used when ../shared is absent; cron.sh creates the shared one)
@@ -93,6 +94,7 @@ for forbidden in .env package.json node_modules vendor/bin/pest; do
     [ ! -e "$STAGE/$forbidden" ] || fail "Staging contains $forbidden."
 done
 for required in .htaccess artisan vendor/autoload.php public/index.php public/build/manifest.json \
+    resources/changelog.php \
     deploy/hostinger/cron.sh deploy/hostinger/release.txt deploy/hostinger/release.manifest; do
     [ -e "$STAGE/$required" ] || fail "Staging is missing $required."
 done

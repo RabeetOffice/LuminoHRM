@@ -145,9 +145,10 @@ foreach ($item in $items) {
         throw "Expected $item in the repository root."
     }
 }
-# resources: only the Blade views (js/css are compiled into public/build)
+# resources: only the Blade views and the changelog that System > Updates reads (js/css are compiled into public/build)
 New-Item -ItemType Directory -Path (Join-Path $Stage 'resources') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'resources\views') -Destination (Join-Path $Stage 'resources\views') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'resources\changelog.php') -Destination (Join-Path $Stage 'resources\changelog.php') -Force
 if (Test-Path (Join-Path $RepoRoot 'resources\lang')) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot 'resources\lang') -Destination (Join-Path $Stage 'resources\lang') -Recurse -Force
 }
@@ -230,7 +231,7 @@ Write-Utf8NoBom (Join-Path $Stage 'deploy\hostinger\release.manifest') (($manife
 foreach ($forbidden in @('.env', 'package.json', 'node_modules', 'vendor\bin\pest')) {
     if (Test-Path (Join-Path $Stage $forbidden)) { throw "Staging contains $forbidden." }
 }
-foreach ($required in @('.htaccess', 'artisan', 'vendor\autoload.php', 'public\index.php', 'public\build\manifest.json', 'deploy\hostinger\cron.sh', 'deploy\hostinger\release.txt', 'deploy\hostinger\release.manifest')) {
+foreach ($required in @('.htaccess', 'artisan', 'vendor\autoload.php', 'public\index.php', 'public\build\manifest.json', 'resources\changelog.php', 'deploy\hostinger\cron.sh', 'deploy\hostinger\release.txt', 'deploy\hostinger\release.manifest')) {
     if (-not (Test-Path (Join-Path $Stage $required))) { throw "Staging is missing $required." }
 }
 
