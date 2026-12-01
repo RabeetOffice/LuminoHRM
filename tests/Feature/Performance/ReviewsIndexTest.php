@@ -134,6 +134,9 @@ it('keeps scores and manager data off every team row that is not closed', functi
     $response = $this->actingAs($manager)->get('/performance/reviews')->assertOk();
     $props = json_encode($response->viewData('page')['props']);
 
+    // Factory departments have random numbers in their names, which may contain 333 or 444.
+    $props = preg_replace('/Department \d+/', 'Department', $props);
+
     expect($props)->not->toContain('MGR-SECRET')->not->toContain('SKIP-SECRET')->not->toContain('NOTE-SECRET')
         ->not->toContain('final_score')->not->toContain('self_score')->not->toContain('manager_rating')->not->toContain('manager_comment')->not->toContain('manager_score')
         ->not->toContain('333')->not->toContain('444')->not->toContain('"score"')->not->toContain('"label"');

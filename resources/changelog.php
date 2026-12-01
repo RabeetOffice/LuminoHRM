@@ -18,6 +18,14 @@
 
 return [
     [
+        'version' => '1.2.2',
+        'date' => '2026-12-01',
+        'title' => 'Admins can change their own email',
+        'changes' => [
+            ['improved', 'Admins can change their own sign-in email under Profile settings, with their current password. Everyone else still asks an Admin.'],
+        ],
+    ],
+    [
         'version' => '1.2.1',
         'date' => '2026-12-01',
         'title' => 'Updates screen shows the versions on the live site',
