@@ -18,6 +18,15 @@
 
 return [
     [
+        'version' => '1.2.0',
+        'date' => '2026-12-01',
+        'title' => 'Install Lumino HRM as an app',
+        'changes' => [
+            ['new', 'Install Lumino HRM as an app from Chrome or Edge: "Install app" in your account menu (or the install icon in the address bar) opens it in its own window, from the desktop, taskbar or phone home screen.'],
+            ['new', 'Without the internet, opening a page shows a clear "You are offline" page that opens again by itself when the connection is back.'],
+        ],
+    ],
+    [
         'version' => '1.1.0',
         'date' => '2026-11-27',
         'title' => 'Updates screen and first sign-in password change',

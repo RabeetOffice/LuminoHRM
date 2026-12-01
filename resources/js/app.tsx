@@ -5,6 +5,7 @@ import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { initializeInstallApp } from '@/lib/install-app';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -36,3 +37,6 @@ void createInertiaApp({
 
 // This will set light / dark mode on load...
 initializeTheme();
+
+// Keeps the browser's "Install app" offer for the account menu and starts the service worker.
+initializeInstallApp();

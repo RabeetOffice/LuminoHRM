@@ -31,6 +31,9 @@
         </style>
         <link rel="icon" href="/brand/favicon-64.png" type="image/png" sizes="64x64">
         <link rel="apple-touch-icon" href="/brand/app-icon.png">
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="Lumino HRM">
         <meta name="theme-color" content="#111a39">
 
         @viteReactRefresh

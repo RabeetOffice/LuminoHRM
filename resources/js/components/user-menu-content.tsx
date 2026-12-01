@@ -1,5 +1,11 @@
 import { Link, router } from '@inertiajs/react';
-import { LogOut, Palette, ShieldCheck, User as UserIcon } from 'lucide-react';
+import {
+    Download,
+    LogOut,
+    Palette,
+    ShieldCheck,
+    User as UserIcon,
+} from 'lucide-react';
 import {
     DropdownMenuGroup,
     DropdownMenuItem,
@@ -8,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { UserInfo } from '@/components/user-info';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
+import { installApp, useCanInstall } from '@/lib/install-app';
 import { logout } from '@/routes';
 import { edit as appearance } from '@/routes/appearance';
 import { edit } from '@/routes/profile';
@@ -20,6 +27,7 @@ type Props = {
 
 export function UserMenuContent({ user }: Props) {
     const cleanup = useMobileNavigation();
+    const canInstall = useCanInstall();
 
     const handleLogout = () => {
         cleanup();
@@ -68,6 +76,18 @@ export function UserMenuContent({ user }: Props) {
                         Appearance
                     </Link>
                 </DropdownMenuItem>
+                {canInstall && (
+                    <DropdownMenuItem
+                        className="cursor-pointer"
+                        onSelect={() => {
+                            cleanup();
+                            void installApp();
+                        }}
+                    >
+                        <Download className="mr-2" />
+                        Install app
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

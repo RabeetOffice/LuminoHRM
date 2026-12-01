@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>You are offline - Lumino HRM</title>
+        <style>
+            :root {
+                color-scheme: light dark;
+            }
+            body {
+                display: grid;
+                place-items: center;
+                min-height: 100vh;
+                margin: 0;
+                padding: 1rem;
+                box-sizing: border-box;
+                background: light-dark(#f4f6f8, #0b1020);
+                color: light-dark(#111827, #f8fafc);
+                font-family: Inter, system-ui, sans-serif;
+            }
+            main {
+                width: 100%;
+                max-width: 24rem;
+                padding: 2rem;
+                box-sizing: border-box;
+                border: 1px solid light-dark(#e2e8f0, #26304d);
+                border-radius: 10px;
+                background: light-dark(#fff, #131a30);
+                text-align: center;
+            }
+            h1 {
+                margin: 0 0 0.5rem;
+                font-size: 1.25rem;
+            }
+            p {
+                margin: 0 0 1.5rem;
+                color: light-dark(#64748b, #a3aec2);
+                line-height: 1.5;
+            }
+            button {
+                min-height: 2.5rem;
+                padding: 0 1.25rem;
+                border: 0;
+                border-radius: 10px;
+                background: #10b77f;
+                color: #04231a;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>You are offline</h1>
+            <p>
+                Lumino HRM cannot be reached without the internet. This page
+                opens again by itself when the connection is back.
+            </p>
+            <button type="button" onclick="location.reload()">Try again</button>
+        </main>
+        <script>
+            window.addEventListener('online', function () {
+                location.reload();
+            });
+        </script>
+    </body>
+</html>

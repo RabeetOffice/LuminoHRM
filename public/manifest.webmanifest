@@ -1,0 +1,33 @@
+{
+    "id": "/dashboard",
+    "name": "Lumino HRM",
+    "short_name": "Lumino HRM",
+    "description": "HR, attendance and payroll for Lumino Digital.",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#111a39",
+    "theme_color": "#111a39",
+    "categories": ["business", "productivity"],
+    "icons": [
+        {
+            "src": "/brand/app-icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/brand/app-icon.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/brand/app-icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
