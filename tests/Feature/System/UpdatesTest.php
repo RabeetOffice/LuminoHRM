@@ -81,8 +81,8 @@ it('lists the versions newest first, with known change types, and the newest is 
     $releases = Changelog::releases();
 
     expect($releases)->not->toBeEmpty()
-        ->and($this->version)->toBe('1.2.2')
-        ->and($releases[0]['title'])->toBe('Admins can change their own email')
+        ->and($this->version)->toBe('1.2.3')
+        ->and($releases[0]['title'])->toBe('No more unsaved-changes popup from just moving the mouse')
         ->and($releases[0]['date'])->toMatch('/^\d{4}-\d\d-\d\d$/')
         ->and(array_column(Changelog::since('1.0.0'), 'version'))->not->toContain('1.0.0')->toContain('1.1.0')->toContain('1.2.0')
         ->and(Changelog::since($this->version))->toBe([])

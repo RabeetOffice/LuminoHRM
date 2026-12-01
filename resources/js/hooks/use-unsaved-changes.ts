@@ -5,6 +5,17 @@ export const UNSAVED_MESSAGE =
     'You have unsaved changes. Leave this page and lose them?';
 
 /**
+ * Whether a visit leaves the page. Saving (PUT/POST/PATCH) does not, and neither does a prefetch: Inertia announces
+ * that one too, and it happens when the pointer only passes over a menu link.
+ */
+export function leavesPage(visit: {
+    method: string;
+    prefetch: boolean;
+}): boolean {
+    return visit.method === 'get' && !visit.prefetch;
+}
+
+/**
  * Warns before the person leaves a form with unsaved changes: for a link or button that navigates inside the app
  * (an Inertia GET visit) and for closing the tab or reloading. Saving is a PUT/POST/PATCH visit, which this never
  * blocks, so Save needs no special handling.
@@ -16,9 +27,10 @@ export function useUnsavedChangesGuard(dirty: boolean): void {
         }
 
         const removeVisitGuard = router.on('before', (event) => {
-            const method = event.detail.visit.method;
-
-            if (method === 'get' && !window.confirm(UNSAVED_MESSAGE)) {
+            if (
+                leavesPage(event.detail.visit) &&
+                !window.confirm(UNSAVED_MESSAGE)
+            ) {
                 event.preventDefault();
             }
         });

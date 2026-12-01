@@ -18,6 +18,14 @@
 
 return [
     [
+        'version' => '1.2.3',
+        'date' => '2026-12-01',
+        'title' => 'No more unsaved-changes popup from just moving the mouse',
+        'changes' => [
+            ['fixed', 'The "You have unsaved changes" question on the employee form appeared when the mouse only passed over a menu link. It now appears only when you really leave the page.'],
+        ],
+    ],
+    [
         'version' => '1.2.2',
         'date' => '2026-12-01',
         'title' => 'Admins can change their own email',
