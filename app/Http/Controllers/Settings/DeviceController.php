@@ -203,17 +203,21 @@ class DeviceController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $command = self::resendCommand($data['from'], $data['to']);
+        // A machine that has already refused the date-range query (older push firmware) is asked to re-send everything
+        // instead; the server skips the punches it already has.
+        $all = self::refusesRangeQuery($device);
+        $command = $all ? self::RESEND_ALL_COMMAND : self::resendCommand($data['from'], $data['to']);
 
-        DB::transaction(function () use ($device, $command, $user, $data): void {
+        DB::transaction(function () use ($device, $command, $user, $data, $all): void {
             // The same request still waiting for the machine would only make it upload the same punches twice. The
             // device row is locked so two clicks at once cannot both pass this check.
             Device::query()->whereKey($device->getKey())->lockForUpdate()->first();
 
             $waiting = DeviceCommand::query()
                 ->where('device_id', $device->id)
-                ->where('status', 'queued')
+                ->whereIn('status', $all ? ['queued', 'sent'] : ['queued'])
                 ->where('command', $command)
+                ->when($all, fn (Builder $q) => $q->where('created_at', '>=', Date::now()->subMinutes(self::RESEND_ALL_PENDING_MINUTES)))
                 ->exists();
 
             if ($waiting) {
@@ -229,13 +233,42 @@ class DeviceController extends Controller
 
             Audit::record('attendance', 'Device command queued', $device, [
                 'command_id' => $queued->id,
-                'command' => 'Re-send punches',
+                'command' => $all ? 'Re-send all punches' : 'Re-send punches',
                 'from' => $data['from'],
                 'to' => $data['to'],
             ], $user);
         });
 
+        if ($all) {
+            return back()->with('success', 'This machine cannot re-send a date range, so it was asked to re-send all the punches it holds. Punches already stored are skipped. It runs when the machine next checks in (usually within a minute while it is online).');
+        }
+
         return back()->with('success', "Re-send queued for {$data['from']} to {$data['to']}. It runs when the machine next checks in (usually within a minute while it is online).");
+    }
+
+    /**
+     * The command for "re-send all punches", which every push firmware understands: the machine reloads its options
+     * (a new handshake, answered with ATTLOGStamp=None, see IclockController) and then uploads every punch it holds.
+     */
+    public const RESEND_ALL_COMMAND = 'CHECK';
+
+    /** A "re-send all" still counts as running for this long after it was queued (a second one would only repeat it). */
+    public const RESEND_ALL_PENDING_MINUTES = 30;
+
+    /** Whether $command is a date-range re-send (see resendCommand()). */
+    public static function isRangeResend(string $command): bool
+    {
+        return str_starts_with($command, 'DATA QUERY ATTLOG ');
+    }
+
+    /** Whether the machine has already answered a date-range re-send with an error (its firmware does not support it). */
+    public static function refusesRangeQuery(Device $device): bool
+    {
+        return DeviceCommand::query()
+            ->where('device_id', $device->id)
+            ->where('status', 'failed')
+            ->where('command', 'like', 'DATA QUERY ATTLOG %')
+            ->exists();
     }
 
     /** The ADMS command asking the machine to upload its punches between two days again (stored ones are duplicates). */
@@ -387,11 +420,13 @@ class DeviceController extends Controller
             ->where('device_id', $device->id)
             ->orderByDesc('id')
             ->limit(10)
-            ->get(['id', 'command', 'status', 'sent_at', 'created_at'])
+            ->get(['id', 'command', 'status', 'sent_at', 'result', 'created_at'])
             ->map(fn (DeviceCommand $c) => [
                 'id' => $c->id,
                 'label' => self::commandLabel($c->command),
                 'status' => $c->status,
+                // The machine's answer code (0 is success), when it sent one.
+                'reply_code' => self::replyCode($c->result),
                 'queued_at' => $this->local($c->created_at, $zone),
                 'sent_at' => $this->local($c->sent_at, $zone),
             ])
@@ -405,7 +440,21 @@ class DeviceController extends Controller
             return "Re-send punches {$m[1]} to {$m[2]}";
         }
 
+        if ($command === self::RESEND_ALL_COMMAND) {
+            return 'Re-send all punches';
+        }
+
         return mb_substr(str_replace(["\t", "\r", "\n"], ' ', $command), 0, 80);
+    }
+
+    /** The Return= code of a stored command result line ("ID=3&Return=-1002&CMD=DATA"), or null. */
+    public static function replyCode(?string $result): ?string
+    {
+        if ($result === null || preg_match('/(?:^|&)Return=(-?\d{1,9})(?:&|$)/', trim($result), $m) !== 1) {
+            return null;
+        }
+
+        return $m[1];
     }
 
     /**

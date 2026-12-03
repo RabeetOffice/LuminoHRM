@@ -363,6 +363,71 @@ it('queues a re-send command that getrequest hands out in the exact line format 
         ->assertInertia(fn ($p) => $p->where('commands.0.label', 'Re-send punches 2026-11-01 to 2026-11-07')->where('commands.0.status', 'done'));
 });
 
+it('falls back to re-sending all punches when the machine refuses the date range, and asks for all on the next handshake', function () {
+    $device = Device::factory()->create(['serial_no' => 'SNOLD', 'last_stamp' => '9999']);
+    $admin = userWithRole('admin');
+
+    $this->actingAs($admin)->post("/hrm-settings/devices/{$device->id}/resend", ['from' => '2026-11-01', 'to' => '2026-11-07'])->assertSessionHasNoErrors();
+    $range = DeviceCommand::query()->sole();
+    dvIclock('GET', 'getrequest', 'SNOLD');
+
+    // Older push firmware answers the range query with an error code.
+    expect(dvIclock('POST', 'devicecmd', 'SNOLD', "ID={$range->id}&Return=-1002&CMD=DATA\n")->getContent())->toBe("OK\n");
+    expect($range->fresh()->status)->toBe('failed');
+
+    $check = DeviceCommand::query()->where('command', 'CHECK')->sole();
+    expect($check->status)->toBe('queued')->and($check->created_by)->toBeNull();
+
+    // A second refusal does not queue a second CHECK while the first is pending.
+    $this->actingAs($admin)->post("/hrm-settings/devices/{$device->id}/resend", ['from' => '2026-11-02', 'to' => '2026-11-03'])
+        ->assertSessionHasErrors('from');
+    expect(DeviceCommand::query()->where('command', 'CHECK')->count())->toBe(1);
+
+    // A handshake before CHECK is handed out keeps the stored stamp.
+    expect(dvIclock('GET', 'cdata', 'SNOLD')->getContent())->toContain("ATTLOGStamp=9999\n");
+
+    expect(dvIclock('GET', 'getrequest', 'SNOLD')->getContent())->toBe("C:{$check->id}:CHECK\n");
+    dvIclock('POST', 'devicecmd', 'SNOLD', "ID={$check->id}&Return=0&CMD=CHECK\n");
+    expect($check->fresh()->status)->toBe('done');
+
+    // The handshake that follows CHECK asks for everything, once.
+    expect(dvIclock('GET', 'cdata', 'SNOLD')->getContent())->toContain("ATTLOGStamp=None\n");
+    expect(dvIclock('GET', 'cdata', 'SNOLD')->getContent())->toContain("ATTLOGStamp=9999\n");
+
+    $this->actingAs($admin)->get('/hrm-settings/devices')
+        ->assertInertia(fn ($p) => $p
+            ->where('commands.0.label', 'Re-send all punches')->where('commands.0.status', 'done')
+            ->where('commands.1.label', 'Re-send punches 2026-11-01 to 2026-11-07')->where('commands.1.status', 'failed')
+            ->where('commands.1.reply_code', '-1002'));
+});
+
+it('queues a re-send of all punches straight away for a machine that refused a date range before', function () {
+    $device = Device::factory()->create(['serial_no' => 'SNOLD2']);
+    DeviceCommand::create(['device_id' => $device->id, 'command' => "DATA QUERY ATTLOG StartTime=2026-11-01 00:00:00\tEndTime=2026-11-01 23:59:59", 'status' => 'failed']);
+
+    $this->actingAs(userWithRole('admin'))->post("/hrm-settings/devices/{$device->id}/resend", ['from' => '2026-11-20', 'to' => '2026-11-21'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', fn (string $m) => str_contains($m, 'all the punches'));
+
+    expect(DeviceCommand::query()->latest('id')->first()->command)->toBe('CHECK');
+    expect(Activity::query()->where('description', 'Device command queued')->sole()->properties['command'])->toBe('Re-send all punches');
+
+    // Once the machine has finished it (or 30 minutes have passed), another may be queued.
+    $this->travel(31)->minutes();
+    $this->actingAs(userWithRole('admin'))->post("/hrm-settings/devices/{$device->id}/resend", ['from' => '2026-11-20', 'to' => '2026-11-21'])
+        ->assertSessionHasNoErrors();
+    expect(DeviceCommand::query()->where('command', 'CHECK')->count())->toBe(2);
+});
+
+it('does not queue a fallback when the machine accepts the date range', function () {
+    $device = Device::factory()->create(['serial_no' => 'SNNEWFW']);
+    $command = DeviceCommand::create(['device_id' => $device->id, 'command' => "DATA QUERY ATTLOG StartTime=2026-11-01 00:00:00\tEndTime=2026-11-01 23:59:59", 'status' => 'sent']);
+
+    dvIclock('POST', 'devicecmd', 'SNNEWFW', "ID={$command->id}&Return=0&CMD=DATA\n");
+
+    expect(DeviceCommand::count())->toBe(1)->and($command->fresh()->status)->toBe('done');
+});
+
 it('validates the re-send range', function (array $payload, string $field) {
     $device = Device::factory()->create();
 

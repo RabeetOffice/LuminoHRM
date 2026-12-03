@@ -18,6 +18,15 @@
 
 return [
     [
+        'version' => '1.2.4',
+        'date' => '2026-12-03',
+        'title' => 'Re-send punches works on older ZKTeco machines',
+        'changes' => [
+            ['fixed', 'A ZKTeco machine with older firmware refused "Re-send punches" for a date range, so the request failed. It is now asked to re-send all the punches it holds instead, and punches already stored are skipped.'],
+            ['improved', 'A failed re-send request shows the code the machine answered with.'],
+        ],
+    ],
+    [
         'version' => '1.2.3',
         'date' => '2026-12-01',
         'title' => 'No more unsaved-changes popup from just moving the mouse',

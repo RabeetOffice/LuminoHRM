@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Iclock;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Settings\DeviceController;
 use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\DeviceLog;
@@ -40,10 +41,14 @@ class IclockController extends Controller
         return $this->handle($request, function (Device $device) {
             $this->touch($device);
 
+            // After a "re-send all punches" (CHECK) the machine reloads these options: None makes it upload every punch
+            // it holds again (the ones already stored are skipped).
+            $resendAll = $this->takeResendAll($device);
+
             $options = [
                 "GET OPTION FROM: {$device->serial_no}",
                 // The machine re-sends punches newer than this stamp; None asks for everything it holds.
-                'ATTLOGStamp='.($device->last_stamp !== null && $device->last_stamp !== '' ? $device->last_stamp : 'None'),
+                'ATTLOGStamp='.(! $resendAll && $device->last_stamp !== null && $device->last_stamp !== '' ? $device->last_stamp : 'None'),
                 'OPERLOGStamp=9999',
                 'ATTPHOTOStamp=None',
                 'ErrorDelay=30',
@@ -56,7 +61,7 @@ class IclockController extends Controller
                 'Encrypt=None',
             ];
 
-            return ['handshake', implode("\n", $options)."\n"];
+            return [$resendAll ? 'handshake: asked for all punches again' : 'handshake', implode("\n", $options)."\n"];
         });
     }
 
@@ -113,6 +118,10 @@ class IclockController extends Controller
                 return ['command poll', "OK\n"];
             }
 
+            if ($command->command === DeviceController::RESEND_ALL_COMMAND) {
+                $this->markResendAll($device);
+            }
+
             // The protocol is line based: a command never spans lines.
             $text = str_replace(["\r", "\n"], ' ', $command->command);
 
@@ -126,6 +135,7 @@ class IclockController extends Controller
         return $this->handle($request, function (Device $device) use ($request) {
             $this->touch($device);
             $updated = [];
+            $rangeRefused = false;
 
             foreach (preg_split('/\r\n|\n|\r/', $request->getContent()) ?: [] as $line) {
                 $line = trim($line);
@@ -137,10 +147,13 @@ class IclockController extends Controller
                     continue;
                 }
 
-                $changed = DeviceCommand::query()
+                $pending = DeviceCommand::query()
                     ->whereKey((int) $id)
                     ->where('device_id', $device->id)
-                    ->whereIn('status', ['queued', 'sent'])
+                    ->whereIn('status', ['queued', 'sent']);
+                $isRange = DeviceController::isRangeResend((string) $pending->clone()->value('command'));
+
+                $changed = $pending
                     ->update([
                         'status' => (int) $code === 0 ? 'done' : 'failed',
                         'result' => $this->utf8(mb_strcut($line, 0, 60000)),
@@ -149,7 +162,13 @@ class IclockController extends Controller
 
                 if ($changed > 0) {
                     $updated[] = $id;
+                    $rangeRefused = $rangeRefused || ($isRange && (int) $code !== 0);
                 }
+            }
+
+            // Older push firmware answers the date-range query with an error: ask it to re-send everything instead.
+            if ($rangeRefused && $this->queueResendAll($device)) {
+                return ['command result: '.implode(', ', $updated).'; date range not supported, re-send of all punches queued', "OK\n"];
             }
 
             return [$updated === [] ? 'command result' : 'command result: '.implode(', ', $updated), "OK\n"];
@@ -286,6 +305,60 @@ class IclockController extends Controller
             // A parallel first request created it.
             return Device::query()->where('serial_no', $sn)->first();
         }
+    }
+
+    private function resendAllKey(Device $device): string
+    {
+        return 'iclock:resend-all:'.$device->id;
+    }
+
+    /** The machine was handed CHECK: its next handshake answers ATTLOGStamp=None. A failure only loses the re-send. */
+    private function markResendAll(Device $device): void
+    {
+        try {
+            Cache::put($this->resendAllKey($device), true, DeviceController::RESEND_ALL_PENDING_MINUTES * 60);
+        } catch (Throwable $e) {
+            Log::warning('iclock: could not mark a re-send of all punches', ['exception' => $e::class]);
+        }
+    }
+
+    /** Whether a "re-send all" is waiting for this handshake; consumes it. */
+    private function takeResendAll(Device $device): bool
+    {
+        try {
+            return (bool) Cache::pull($this->resendAllKey($device), false);
+        } catch (Throwable $e) {
+            Log::warning('iclock: could not read a re-send of all punches', ['exception' => $e::class]);
+
+            return false;
+        }
+    }
+
+    /** Queues CHECK unless one is already waiting or running; true when queued. */
+    private function queueResendAll(Device $device): bool
+    {
+        return DB::transaction(function () use ($device): bool {
+            Device::query()->whereKey($device->getKey())->lockForUpdate()->first();
+
+            $pending = DeviceCommand::query()
+                ->where('device_id', $device->id)
+                ->where('command', DeviceController::RESEND_ALL_COMMAND)
+                ->whereIn('status', ['queued', 'sent'])
+                ->where('created_at', '>=', Date::now()->subMinutes(DeviceController::RESEND_ALL_PENDING_MINUTES))
+                ->exists();
+
+            if ($pending) {
+                return false;
+            }
+
+            DeviceCommand::create([
+                'device_id' => $device->id,
+                'command' => DeviceController::RESEND_ALL_COMMAND,
+                'status' => 'queued',
+            ]);
+
+            return true;
+        });
     }
 
     /** Heartbeat: the server heard from the machine. A failure here never changes the reply. */

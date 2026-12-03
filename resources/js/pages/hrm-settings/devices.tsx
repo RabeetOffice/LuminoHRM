@@ -91,6 +91,8 @@ type CommandRow = {
     id: number;
     label: string;
     status: 'queued' | 'sent' | 'done' | 'failed';
+    /** The machine's answer code (0 is success), when it sent one. */
+    reply_code: string | null;
     queued_at: string | null;
     sent_at: string | null;
 };
@@ -738,7 +740,7 @@ function ResendCard({
     return (
         <Section
             title="Re-send punches"
-            description={`Asks ${device.name} to send its punches for a date range again, for example after it was offline. Punches already stored are not duplicated. At most ${maxDays} days at a time.`}
+            description={`Asks ${device.name} to send its punches for a date range again, for example after it was offline. Punches already stored are not duplicated. At most ${maxDays} days at a time. A machine whose firmware cannot re-send a date range is asked to re-send all the punches it holds instead.`}
         >
             <form
                 onSubmit={submit}
@@ -798,6 +800,13 @@ function ResendCard({
                                     <span>{command.label}</span>
                                     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                         Queued {moment(command.queued_at)}
+                                        {command.status === 'failed' &&
+                                            command.reply_code !== null && (
+                                                <span>
+                                                    Machine replied{' '}
+                                                    {command.reply_code}
+                                                </span>
+                                            )}
                                         <StatusPill
                                             tone={COMMAND_TONES[command.status]}
                                         >
