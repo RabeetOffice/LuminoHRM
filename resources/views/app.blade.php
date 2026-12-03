@@ -26,7 +26,7 @@
             }
 
             html.dark {
-                background-color: oklch(0.145 0 0);
+                background-color: oklch(0.15 0.006 190);
             }
         </style>
         <link rel="icon" href="/brand/favicon-64.png" type="image/png" sizes="64x64">

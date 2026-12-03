@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { DataTable } from '@/components/hrm/data-table';
 import type {
     DataTableColumn,
@@ -104,45 +105,52 @@ export default function Assignments({
             key: 'asset',
             header: 'Asset',
             cell: (row) => (
-                <div className="grid gap-0.5">
-                    <div className="flex flex-wrap items-center gap-x-2">
-                        {can.return ? (
-                            <Link
-                                href={show.url(row.asset.id)}
-                                className="font-medium hover:underline"
-                            >
-                                {row.asset.name}
-                            </Link>
-                        ) : (
-                            <span className="font-medium">
-                                {row.asset.name}
+                <div className="flex items-start gap-3">
+                    <AssetIcon
+                        category={row.asset.category}
+                        name={row.asset.name}
+                        className="mt-0.5"
+                    />
+                    <div className="grid min-w-0 gap-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                            {can.return ? (
+                                <Link
+                                    href={show.url(row.asset.id)}
+                                    className="font-medium hover:underline"
+                                >
+                                    {row.asset.name}
+                                </Link>
+                            ) : (
+                                <span className="font-medium">
+                                    {row.asset.name}
+                                </span>
+                            )}
+                            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                                {row.asset.code}
+                            </span>
+                        </div>
+                        {row.asset.category && (
+                            <span className="text-xs text-muted-foreground">
+                                {row.asset.category}
                             </span>
                         )}
-                        <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                            {row.asset.code}
+                        {/* The columns hidden on narrow screens, stacked under the asset. */}
+                        <span className="text-xs text-muted-foreground md:hidden">
+                            {personLabel(row.employee)}
+                        </span>
+                        <span className="text-xs text-muted-foreground sm:hidden">
+                            Given {formatDate(row.assigned_on, dateFormat)}
+                            {row.returned_on
+                                ? ` · Returned ${formatDate(row.returned_on, dateFormat)}`
+                                : ' · Still out'}
+                        </span>
+                        <span className="text-xs text-muted-foreground lg:hidden">
+                            Held {dayCount(row.days_held)} · Out:{' '}
+                            {assetConditionLabel(row.condition_out)}
+                            {row.return_condition &&
+                                ` · Back: ${assetConditionLabel(row.return_condition)}`}
                         </span>
                     </div>
-                    {row.asset.category && (
-                        <span className="text-xs text-muted-foreground">
-                            {row.asset.category}
-                        </span>
-                    )}
-                    {/* The columns hidden on narrow screens, stacked under the asset. */}
-                    <span className="text-xs text-muted-foreground md:hidden">
-                        {personLabel(row.employee)}
-                    </span>
-                    <span className="text-xs text-muted-foreground sm:hidden">
-                        Given {formatDate(row.assigned_on, dateFormat)}
-                        {row.returned_on
-                            ? ` · Returned ${formatDate(row.returned_on, dateFormat)}`
-                            : ' · Still out'}
-                    </span>
-                    <span className="text-xs text-muted-foreground lg:hidden">
-                        Held {dayCount(row.days_held)} · Out:{' '}
-                        {assetConditionLabel(row.condition_out)}
-                        {row.return_condition &&
-                            ` · Back: ${assetConditionLabel(row.return_condition)}`}
-                    </span>
                 </div>
             ),
         },

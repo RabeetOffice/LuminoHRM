@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Download, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { AssetFormDialog } from '@/components/assets/asset-form-dialog';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { AssetStatusPill } from '@/components/assets/asset-status-pill';
 import { DataTable } from '@/components/hrm/data-table';
 import type {
@@ -137,42 +138,49 @@ export default function Assets({
             header: 'Name',
             className: 'font-medium sm:min-w-44',
             cell: (row) => (
-                <div className="grid gap-0.5">
-                    {/* The ID column is hidden on a phone: the badge moves under the name. */}
-                    <span className="sm:hidden">
-                        <CodeBadge
-                            code={row.asset_code}
-                            id={team ? undefined : row.id}
-                        />
-                    </span>
-                    {team ? (
-                        <span>{row.name}</span>
-                    ) : (
-                        <Link
-                            href={show(row.id)}
-                            className="hover:underline focus-visible:underline"
-                        >
-                            {row.name}
-                        </Link>
-                    )}
-                    {/* The columns hidden below xl (a laptop with the sidebar open has about 650px), stacked under the name. */}
-                    <span className="text-xs font-normal text-muted-foreground xl:hidden">
-                        {[
-                            row.category,
-                            row.serial_number,
-                            assetConditionLabel(row.condition),
-                            row.cost === null || row.cost === undefined
-                                ? null
-                                : formatMoney(row.cost),
-                        ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                    </span>
-                    {row.holder && (
-                        <span className="text-xs font-normal text-muted-foreground xl:hidden">
-                            Held by {personLabel(row.holder)}
+                <div className="flex items-start gap-3">
+                    <AssetIcon
+                        category={row.category}
+                        name={row.name}
+                        className="mt-0.5"
+                    />
+                    <div className="grid min-w-0 gap-0.5">
+                        {/* The ID column is hidden on a phone: the badge moves under the name. */}
+                        <span className="sm:hidden">
+                            <CodeBadge
+                                code={row.asset_code}
+                                id={team ? undefined : row.id}
+                            />
                         </span>
-                    )}
+                        {team ? (
+                            <span>{row.name}</span>
+                        ) : (
+                            <Link
+                                href={show(row.id)}
+                                className="hover:underline focus-visible:underline"
+                            >
+                                {row.name}
+                            </Link>
+                        )}
+                        {/* The columns hidden below xl (a laptop with the sidebar open has about 650px), stacked under the name. */}
+                        <span className="text-xs font-normal text-muted-foreground xl:hidden">
+                            {[
+                                row.category,
+                                row.serial_number,
+                                assetConditionLabel(row.condition),
+                                row.cost === null || row.cost === undefined
+                                    ? null
+                                    : formatMoney(row.cost),
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                        {row.holder && (
+                            <span className="text-xs font-normal text-muted-foreground xl:hidden">
+                                Held by {personLabel(row.holder)}
+                            </span>
+                        )}
+                    </div>
                 </div>
             ),
         },
@@ -180,7 +188,14 @@ export default function Assets({
             key: 'category',
             header: 'Category',
             className: 'hidden text-muted-foreground xl:table-cell',
-            cell: (row) => row.category ?? '–',
+            cell: (row) =>
+                row.category ? (
+                    <span className="inline-flex items-center rounded-md border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/80">
+                        {row.category}
+                    </span>
+                ) : (
+                    '–'
+                ),
         },
         {
             key: 'serial',

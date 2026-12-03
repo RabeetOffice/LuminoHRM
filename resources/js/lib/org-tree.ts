@@ -13,6 +13,8 @@ export type OrgNode = {
     department: string | null;
     photo_url: string | null;
     manager_id: number | null;
+    /** A second manager who is also on the chart (drawn as a dotted "also reports to" note); null or absent otherwise. */
+    second_manager_id?: number | null;
 };
 
 export type OrgTreeNode = OrgNode & { children: OrgTreeNode[] };
@@ -208,4 +210,38 @@ export function defaultExpanded(
 /** How the chart scrolls to a search match: never animated for someone who prefers reduced motion. */
 export function scrollBehavior(reducedMotion: boolean): 'auto' | 'smooth' {
     return reducedMotion ? 'auto' : 'smooth';
+}
+
+/** Accent colours for departments: mid tones that read on light and dark cards. */
+export const DEPARTMENT_COLOURS = [
+    '#6366f1',
+    '#0ea5e9',
+    '#10b981',
+    '#f59e0b',
+    '#ec4899',
+    '#8b5cf6',
+    '#14b8a6',
+    '#ef4444',
+    '#84cc16',
+    '#f97316',
+] as const;
+
+/** The colour for people without a department. */
+export const NO_DEPARTMENT_COLOUR = '#94a3b8';
+
+/** A stable accent colour for a department name (the same name always gets the same colour). */
+export function departmentColour(department: string | null): string {
+    const name = department?.trim().toLocaleLowerCase() ?? '';
+
+    if (name === '') {
+        return NO_DEPARTMENT_COLOUR;
+    }
+
+    let hash = 0;
+
+    for (let i = 0; i < name.length; i++) {
+        hash = (hash * 31 + name.charCodeAt(i)) | 0;
+    }
+
+    return DEPARTMENT_COLOURS[Math.abs(hash) % DEPARTMENT_COLOURS.length];
 }

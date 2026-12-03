@@ -49,7 +49,7 @@ function dnProps($response): array
 /** The page's own props (shared props such as auth and app left out). */
 function dnPageProps($response): array
 {
-    return array_diff_key(dnProps($response), array_flip(['auth', 'app', 'flash', 'errors', 'name', 'quote', 'sidebarOpen', 'updateFlag']));
+    return array_diff_key(dnProps($response), array_flip(['auth', 'app', 'flash', 'errors', 'name', 'quote', 'sidebarOpen', 'updateFlag', 'punchClock']));
 }
 
 /**
@@ -129,80 +129,103 @@ it('reports zero on probation when nobody is', function () {
     expect($props['employeeCount'])->toBe(['scope' => 'company', 'total' => 1, 'probation' => 0]);
 });
 
-// ---------------------------------------------------------------- Today's Birthdays
+// ---------------------------------------------------------------- Birthdays this month
 
-it('lists today\'s birthdays for Admin and HR with id, name, designation and photo only', function (string $role) {
+it('lists this month\'s birthdays for Admin and HR, sorted by day, with today flagged and no year', function (string $role) {
     Date::setTestNow('2026-06-15 06:00:00'); // 11:00 in Karachi
     $today = dnEmployee(['first_name' => 'Birthday', 'last_name' => 'Person', 'dob' => '1990-06-15', 'status' => 'active']);
     dnEmployee(['first_name' => 'Probation', 'last_name' => 'Birthday', 'dob' => '2001-06-15', 'status' => 'probation']);
     dnEmployee(['first_name' => 'Gone', 'last_name' => 'Person', 'dob' => '1985-06-15', 'status' => 'resigned']);
     dnEmployee(['first_name' => 'Tomorrow', 'last_name' => 'Person', 'dob' => '1990-06-16']);
+    dnEmployee(['first_name' => 'Early', 'last_name' => 'Person', 'dob' => '1992-06-02']);
+    dnEmployee(['first_name' => 'July', 'last_name' => 'Person', 'dob' => '1990-07-15']);
+    dnEmployee(['first_name' => 'May', 'last_name' => 'Person', 'dob' => '1990-05-15']);
     dnEmployee(['first_name' => 'No', 'last_name' => 'Date', 'dob' => null]);
 
     $response = $this->actingAs(userWithRole($role))->get('/dashboard')->assertOk();
     $birthdays = dnProps($response)['birthdays'];
 
-    expect(array_column($birthdays, 'name'))->toBe(['Birthday Person', 'Probation Birthday'])
-        ->and($birthdays[0])->toBe([
+    expect($birthdays['month'])->toBe(6)
+        ->and($birthdays['label'])->toBe('June')
+        ->and($birthdays['today'])->toBe(15)
+        ->and(array_column($birthdays['people'], 'name'))
+        ->toBe(['Early Person', 'Birthday Person', 'Probation Birthday', 'Tomorrow Person'])
+        ->and(array_column($birthdays['people'], 'is_today'))->toBe([false, true, true, false])
+        ->and(array_column($birthdays['people'], 'day'))->toBe([2, 15, 15, 16])
+        ->and($birthdays['people'][1])->toBe([
             'id' => $today->id,
             'name' => 'Birthday Person',
             'designation' => 'Sales Executive',
+            'department' => 'Sales',
             'photo_url' => null,
+            'day' => 15,
+            'is_today' => true,
         ]);
 
     // The birth year and the full date never reach the browser, in any prop (the attendance ones included).
     $json = json_encode(dnPageProps($response));
-    expect($json)->not->toContain('1990')->not->toContain('2001')->not->toContain('dob');
+    expect($json)->not->toContain('1990')->not->toContain('2001')->not->toContain('1992')->not->toContain('dob');
     // The attendance figures name today's date ("2026-06-15"): the only "06-15" allowed is inside that exact string.
     expect(str_replace('2026-06-15', '', $json))->not->toContain('06-15');
 })->with(['admin', 'hr']);
 
-it('sends an empty birthday list when nobody has a birthday today', function () {
+it('sends an empty birthday list when nobody has a birthday this month', function () {
     Date::setTestNow('2026-06-15 06:00:00');
     dnEmployee(['dob' => '1990-01-01']);
 
     $props = dnProps($this->actingAs(userWithRole('admin'))->get('/dashboard')->assertOk());
 
-    expect($props['birthdays'])->toBe([]);
+    expect($props['birthdays']['people'])->toBe([])
+        ->and($props['birthdays']['label'])->toBe('June');
 });
 
-it('decides "today" in the display timezone, not in UTC', function () {
-    dnEmployee(['first_name' => 'Fourteenth', 'dob' => '1990-03-14']);
-    dnEmployee(['first_name' => 'Fifteenth', 'dob' => '1990-03-15']);
+it('decides the month and "today" in the display timezone, not in UTC', function () {
+    dnEmployee(['first_name' => 'Lastofmarch', 'dob' => '1990-03-31']);
+    dnEmployee(['first_name' => 'Firstofapril', 'dob' => '1990-04-01']);
     $admin = userWithRole('admin');
+    $view = fn () => dnProps($this->actingAs($admin)->get('/dashboard')->assertOk())['birthdays'];
 
-    // 18:59:59 UTC on 14 March is 23:59:59 on 14 March in Karachi.
-    Date::setTestNow('2026-03-14 18:59:59');
-    $before = dnProps($this->actingAs($admin)->get('/dashboard')->assertOk())['birthdays'];
+    // 18:59:59 UTC on 31 March is 23:59:59 on 31 March in Karachi.
+    Date::setTestNow('2026-03-31 18:59:59');
+    $before = $view();
 
-    // 19:00:00 UTC on 14 March is already 00:00 on 15 March in Karachi (UTC still says the 14th).
-    Date::setTestNow('2026-03-14 19:00:00');
-    $after = dnProps($this->actingAs($admin)->get('/dashboard')->assertOk())['birthdays'];
+    // 19:00:00 UTC on 31 March is already 00:00 on 1 April in Karachi (UTC still says March).
+    Date::setTestNow('2026-03-31 19:00:00');
+    $after = $view();
 
-    expect(array_map(fn ($b) => explode(' ', $b['name'])[0], $before))->toBe(['Fourteenth'])
-        ->and(array_map(fn ($b) => explode(' ', $b['name'])[0], $after))->toBe(['Fifteenth']);
+    $first = fn (array $b) => array_map(fn ($p) => explode(' ', $p['name'])[0], $b['people']);
+    expect($first($before))->toBe(['Lastofmarch'])
+        ->and($before['today'])->toBe(31)
+        ->and($before['people'][0]['is_today'])->toBeTrue()
+        ->and($first($after))->toBe(['Firstofapril'])
+        ->and($after['today'])->toBe(1)
+        ->and($after['people'][0]['is_today'])->toBeTrue();
 });
 
-it('shows people born on 29 February on 28 February in a non-leap year, and on 29 February in a leap year', function () {
+it('shows people born on 29 February on the 28th in a non-leap year, and on the 29th in a leap year', function () {
     dnEmployee(['first_name' => 'Leapling', 'dob' => '2000-02-29']);
     dnEmployee(['first_name' => 'Twentyeighth', 'dob' => '1995-02-28']);
     $admin = userWithRole('admin');
-    $names = fn () => array_map(
-        fn ($b) => explode(' ', $b['name'])[0],
-        dnProps($this->actingAs($admin)->get('/dashboard')->assertOk())['birthdays'],
-    );
+    $view = function () use ($admin) {
+        $people = dnProps($this->actingAs($admin)->get('/dashboard')->assertOk())['birthdays']['people'];
+
+        return array_map(fn ($p) => [explode(' ', $p['name'])[0], $p['day'], $p['is_today']], $people);
+    };
 
     Date::setTestNow('2027-02-28 07:00:00'); // 2027 is not a leap year
-    expect($names())->toBe(['Leapling', 'Twentyeighth']);
+    expect($view())->toBe([['Leapling', 28, true], ['Twentyeighth', 28, true]]);
+
+    Date::setTestNow('2027-02-10 07:00:00');
+    expect($view())->toBe([['Leapling', 28, false], ['Twentyeighth', 28, false]]);
 
     Date::setTestNow('2027-03-01 07:00:00');
-    expect($names())->toBe([]);
+    expect($view())->toBe([]);
 
     Date::setTestNow('2028-02-28 07:00:00'); // 2028 is a leap year
-    expect($names())->toBe(['Twentyeighth']);
+    expect($view())->toBe([['Twentyeighth', 28, true], ['Leapling', 29, false]]);
 
     Date::setTestNow('2028-02-29 07:00:00');
-    expect($names())->toBe(['Leapling']);
+    expect($view())->toBe([['Twentyeighth', 28, false], ['Leapling', 29, true]]);
 });
 
 it('sends a Manager and an Employee no birthday data at all, even on a team member\'s birthday', function (string $role) {

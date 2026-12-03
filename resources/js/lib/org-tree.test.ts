@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+    DEPARTMENT_COLOURS,
+    NO_DEPARTMENT_COLOUR,
     buildTree,
     countReports,
+    departmentColour,
     defaultExpanded,
     findPath,
     flattenTree,
@@ -269,5 +272,17 @@ describe('scrollBehavior', () => {
     it('animates only when motion is not reduced', () => {
         expect(scrollBehavior(false)).toBe('smooth');
         expect(scrollBehavior(true)).toBe('auto');
+    });
+});
+
+describe('departmentColour', () => {
+    it('gives the same department the same colour, whatever the case or spacing', () => {
+        expect(departmentColour('Sales')).toBe(departmentColour(' sales '));
+        expect(DEPARTMENT_COLOURS).toContain(departmentColour('Engineering'));
+    });
+
+    it('gives people without a department the neutral colour', () => {
+        expect(departmentColour(null)).toBe(NO_DEPARTMENT_COLOUR);
+        expect(departmentColour('  ')).toBe(NO_DEPARTMENT_COLOUR);
     });
 });

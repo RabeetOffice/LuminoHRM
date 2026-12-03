@@ -157,6 +157,30 @@ it('shows the punch card on the dashboard and My Attendance only to people allow
     $this->actingAs($other)->get('/my/attendance')->assertInertia(fn ($p) => $p->where('portalPunch', null));
 });
 
+it('shares the header clock (punchClock) on every page only with people allowed to punch', function () {
+    $user = ppUser();
+
+    $this->actingAs($user)->get('/my/attendance')->assertInertia(fn ($p) => $p
+        ->where('punchClock.date', '2026-11-24')
+        ->where('punchClock.punches', [])
+        ->where('punchClock.next', 'in'));
+
+    ppPunch($user)->assertSessionHas('success');
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($p) => $p
+        ->where('punchClock.punches', ['09:10'])
+        ->where('punchClock.next', 'out'));
+
+    // Not allowed: the flag is off, the person is not working, or the account has no employee record.
+    $off = ppUser('employee', ['portal_punch' => false]);
+    $this->actingAs($off)->get('/dashboard')->assertInertia(fn ($p) => $p->where('punchClock', null));
+
+    $resigned = ppUser('employee', ['status' => 'resigned']);
+    $this->actingAs($resigned)->get('/dashboard')->assertInertia(fn ($p) => $p->where('punchClock', null));
+
+    $admin = userWithRole('admin');
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn ($p) => $p->where('punchClock', null));
+});
+
 // ---------------------------------------------------------------- the employee flag
 
 it('lets HR and Admin turn the flag on from the employee form, audited and shown on the profile', function (string $role) {

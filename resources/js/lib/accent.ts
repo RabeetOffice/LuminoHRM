@@ -11,8 +11,8 @@ export const DEFAULT_ACCENT = '#10b77f';
 /** Text must reach this contrast against its background (WCAG AA for body text). */
 const MIN_CONTRAST = 4.5;
 const WHITE = '#ffffff';
-/** Close to the dark theme background, oklch(0.145 0 0). */
-const DARK_SURFACE = '#0a0a0a';
+/** Close to a dark theme card, oklch(0.215 0.006 175): the lightest surface accent text sits on. */
+const DARK_SURFACE = '#1f2423';
 const DARK_TEXT = '#111111';
 
 /** Only a plain 6-digit hex colour may reach a style element. */
@@ -119,6 +119,6 @@ export function accentCss(accent: string): string {
 
     return [
         `:root { ${shared(inkForLight(fill), `color-mix(in srgb, ${fill} 12%, white)`)} }`,
-        `.dark { ${shared(inkForDark(fill), `color-mix(in srgb, ${fill} 22%, #1f1f1f)`)} }`,
+        `.dark { ${shared(inkForDark(fill), `color-mix(in srgb, ${fill} 16%, #1c2120)`)} }`,
     ].join('\n');
 }

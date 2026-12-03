@@ -12,7 +12,7 @@ use Inertia\Response;
 /**
  * The organization chart. The people come ONLY from EmployeeAccess::scope (Admin and HR: everyone; a Manager: themself
  * and their direct reports), and only active and probation employees are drawn. Each node carries the name, code,
- * designation, department and photo route and nothing else (no email, phone, CNIC, dates or status).
+ * designation, department, photo route and second manager (when shown) and nothing else (no email, phone, CNIC, dates or status).
  *
  * `manager_id` in a node is rewritten to the nearest ancestor that is ALSO in the chart: a person whose manager is
  * hidden (inactive, resigned, terminated, or outside the viewer's scope) hangs under the first shown person above
@@ -36,7 +36,7 @@ class OrganizationChartController extends Controller
         // One query for the people, two for their departments and designations (eager loaded).
         $people = (new EmployeeAccess($user))->scope(Employee::query())
             ->whereIn('status', self::STATUSES)
-            ->select(['id', 'employee_code', 'first_name', 'last_name', 'department_id', 'designation_id', 'manager_id', 'photo_path', 'updated_at'])
+            ->select(['id', 'employee_code', 'first_name', 'last_name', 'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'photo_path', 'updated_at'])
             ->with(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name'])
             ->orderBy('id')
             ->get();
@@ -56,6 +56,13 @@ class OrganizationChartController extends Controller
                 'photo_url' => EmployeeFiles::photoUrl($e),
                 // Never the person themself (a loop through hidden people can lead back to them).
                 'manager_id' => $manager === $e->id ? null : $manager,
+                // A dotted "also reports to" hint: only when that second manager is on the chart, and never the
+                // person themself or the manager they already hang under.
+                'second_manager_id' => $e->second_manager_id !== null
+                    && isset($shown[$e->second_manager_id])
+                    && $e->second_manager_id !== $e->id
+                    && $e->second_manager_id !== $manager
+                    ? (int) $e->second_manager_id : null,
             ];
         })->values()->all();
 

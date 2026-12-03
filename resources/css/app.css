@@ -143,15 +143,16 @@
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
+    --border: oklch(0.918 0.004 170);
+    /* A step darker than --border so empty inputs read as fields, not hairlines. */
+    --input: oklch(0.885 0.005 170);
     --ring: #10b77f;
     --chart-1: oklch(0.646 0.222 41.116);
     --chart-2: oklch(0.6 0.118 184.704);
     --chart-3: oklch(0.398 0.07 227.392);
     --chart-4: oklch(0.828 0.189 84.429);
     --chart-5: oklch(0.769 0.188 70.08);
-    --radius: 0.625rem;
+    --radius: 0.7rem;
     --sidebar-width: 272px;
     --sidebar: oklch(1 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -199,65 +200,89 @@
     --ambient-1: color-mix(in oklab, var(--primary) 18%, transparent);
     --ambient-2: rgb(125 211 252 / 0.2);
     --ambient-3: color-mix(in oklab, var(--primary) 10%, transparent);
+
+    /* Scrollbars: a thin rounded thumb on a clear track, no arrow buttons. */
+    --scrollbar-thumb: rgb(15 23 20 / 0.2);
+    --scrollbar-thumb-hover: rgb(15 23 20 / 0.36);
+
+    color-scheme: light;
 }
 
+/*
+ * Dark theme. Layers rise in lightness, all on one cool neutral lightly tinted toward the brand hue (175):
+ *   ambient 0.15 < inset panel 0.175 < sidebar / header glass 0.19 < card 0.215 < control / muted 0.25 < menu 0.235 opaque.
+ * Borders are translucent white so they soften on every layer. Text contrast (WCAG AA), on a card (~0.215):
+ * foreground 0.96 ~ 15:1, muted-foreground 0.72 ~ 6.9:1 (6.3:1 on the muted fill).
+ */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
+    --background: oklch(0.165 0.006 175);
+    --foreground: oklch(0.96 0.003 175);
+    --card: oklch(0.215 0.006 175);
+    --card-foreground: oklch(0.96 0.003 175);
+    --popover: oklch(0.235 0.006 175);
+    --popover-foreground: oklch(0.96 0.003 175);
     --primary: #10b77f;
     --primary-foreground: #ffffff;
-    --brand-ink: #34d399; /* accent as text on dark surfaces */
-    --banner: oklch(0.27 0.06 265);
-    --banner-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: #10b77f;
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
+    --brand-ink: #4ade9f; /* accent as text on dark surfaces (~8:1 on a card) */
+    --banner: oklch(0.255 0.05 262);
+    --banner-foreground: oklch(0.975 0 0);
+    --secondary: oklch(0.27 0.006 175);
+    --secondary-foreground: oklch(0.96 0.003 175);
+    --muted: oklch(0.25 0.006 175);
+    --muted-foreground: oklch(0.72 0.008 175);
+    --accent: oklch(0.275 0.008 175);
+    --accent-foreground: oklch(0.97 0.003 175);
+    /* Used far more as text (text-destructive) than as a fill: 0.64 keeps error text at ~5:1 on a card. */
+    --destructive: oklch(0.64 0.2 25);
+    --destructive-foreground: oklch(0.74 0.16 22);
+    --border: rgb(255 255 255 / 0.085);
+    --input: rgb(255 255 255 / 0.14);
+    --ring: color-mix(in oklab, var(--primary) 85%, white);
+    --chart-1: oklch(0.62 0.19 264);
+    --chart-2: oklch(0.7 0.15 162);
+    --chart-3: oklch(0.77 0.16 70);
+    --chart-4: oklch(0.66 0.2 304);
+    --chart-5: oklch(0.67 0.2 16);
+    --sidebar: oklch(0.19 0.006 175);
+    --sidebar-foreground: oklch(0.93 0.004 175);
     --sidebar-primary: #10b77f;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: oklch(0.3 0.04 165);
-    --sidebar-accent-foreground: #34d399;
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: #10b77f;
+    --sidebar-accent: color-mix(
+        in oklab,
+        var(--primary) 16%,
+        oklch(0.22 0.006 175)
+    );
+    --sidebar-accent-foreground: #4ade9f;
+    --sidebar-border: rgb(255 255 255 / 0.07);
+    --sidebar-ring: color-mix(in oklab, var(--primary) 85%, white);
 
-    --glass-bg: oklch(0.2 0.004 170 / 0.62);
-    --glass-bg-strong: oklch(0.205 0.004 170 / 0.92);
-    --glass-bg-menu: oklch(0.205 0.004 170 / 0.985);
-    --glass-solid: oklch(0.2 0.002 170);
-    --glass-border: rgb(255 255 255 / 0.09);
-    --glass-highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.06);
-    --surface-inset: oklch(0.17 0.003 170 / 0.6);
-    --surface-card: oklch(0.235 0.004 170 / 0.62);
-    --surface-control: rgb(255 255 255 / 0.04);
-    --tooltip-bg: rgb(245 245 245 / 0.92);
-    --tooltip-fg: #111111;
-    --elev-1: 0 1px 2px rgb(0 0 0 / 0.3);
-    --elev-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px -6px rgb(0 0 0 / 0.4);
-    --elev-3: 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 36px -10px rgb(0 0 0 / 0.5);
-    --elev-4: 0 4px 8px rgb(0 0 0 / 0.35), 0 30px 64px -14px rgb(0 0 0 / 0.6);
+    --glass-bg: oklch(0.19 0.006 175 / 0.72);
+    --glass-bg-strong: oklch(0.21 0.006 175 / 0.94);
+    --glass-bg-menu: oklch(0.235 0.006 175 / 0.985);
+    --glass-solid: oklch(0.2 0.006 175);
+    --glass-border: rgb(255 255 255 / 0.085);
+    --glass-highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.055);
+    --glass-saturate: 140%;
+    --surface-inset: oklch(0.172 0.006 175 / 0.78);
+    --surface-card: oklch(0.215 0.006 175 / 0.82);
+    --surface-control: rgb(255 255 255 / 0.055);
+    --tooltip-bg: rgb(240 243 242 / 0.95);
+    --tooltip-fg: #0d1211;
+    --elev-1: 0 1px 2px rgb(0 0 0 / 0.35);
+    --elev-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px -6px rgb(0 0 0 / 0.45);
+    --elev-3: 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 36px -10px rgb(0 0 0 / 0.55);
+    --elev-4: 0 4px 8px rgb(0 0 0 / 0.35), 0 30px 64px -14px rgb(0 0 0 / 0.65);
 
-    --ambient-base: oklch(0.16 0.012 170);
-    --ambient-1: color-mix(in oklab, var(--primary) 16%, transparent);
-    --ambient-2: rgb(56 189 248 / 0.08);
-    --ambient-3: color-mix(in oklab, var(--primary) 8%, transparent);
+    /* A quieter wash than light mode: the brand glow stays a hint, not a neon cast. */
+    --ambient-base: oklch(0.15 0.006 190);
+    --ambient-1: color-mix(in oklab, var(--primary) 10%, transparent);
+    --ambient-2: rgb(56 189 248 / 0.05);
+    --ambient-3: color-mix(in oklab, var(--primary) 5%, transparent);
+
+    --scrollbar-thumb: rgb(255 255 255 / 0.16);
+    --scrollbar-thumb-hover: rgb(255 255 255 / 0.28);
+
+    color-scheme: dark;
 }
 
 /* No backdrop-filter (old browsers, some low-power modes): glass becomes an opaque panel. */
@@ -299,6 +324,30 @@
         saturate(var(--glass-saturate));
     backdrop-filter: blur(calc(var(--glass-blur-strong) * 1.5))
         saturate(var(--glass-saturate));
+}
+
+/* Hide the scrollbar but keep the element scrollable (touch, trackpad, shift + wheel, keyboard focus). */
+@utility scrollbar-none {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/*
+ * Underline tab row (StatusTabs, FormTabs): scrolls sideways on a narrow screen with no visible scrollbar, never
+ * vertically. The base line is an inset shadow, not a border, so the selected tab's 2px underline sits on it without
+ * the -1px overlap that made the row 1px taller than its box (the cause of the stray vertical scrollbar).
+ */
+@utility tab-strip {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    box-shadow: inset 0 -1px 0 0 var(--border);
+    &::-webkit-scrollbar {
+        display: none;
+    }
 }
 
 /* Staggered reveal for a list or grid: each direct child rises in, 35ms apart, capped at 10. */
@@ -355,6 +404,53 @@
     body {
         @apply text-base text-foreground;
         background-color: transparent;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklab, var(--primary) 28%, transparent);
+    }
+
+    /*
+     * Scrollbars. Chromium and Safari: the ::-webkit-scrollbar pseudo-elements (a thin rounded thumb, clear track,
+     * no arrow buttons). Firefox, which has no such pseudo-elements: the standard scrollbar-width / scrollbar-color.
+     * The standard pair is kept out of Chromium on purpose: once set there it overrides the pseudo-elements and
+     * Windows draws its own bar with arrow buttons again.
+     */
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: var(--scrollbar-thumb);
+        background-clip: content-box;
+        border: 3px solid transparent;
+        border-radius: 9999px;
+        min-height: 32px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--scrollbar-thumb-hover);
+    }
+
+    ::-webkit-scrollbar-button {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
     }
 
     /*

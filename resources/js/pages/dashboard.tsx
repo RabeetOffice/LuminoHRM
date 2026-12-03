@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Cake, PartyPopper } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MyAssetsCard } from '@/components/assets/assets-panel';
 import type { MyAssets } from '@/components/assets/assets-panel';
@@ -88,12 +88,23 @@ type EmployeeCount = {
     probation: number;
 };
 
-/** Sent only to Admin and HR. Never a date: only the fact that today is their birthday. */
-type Birthday = {
+/** Sent only to Admin and HR. Only the day of the month: never the year or the full date of birth. */
+type BirthdayPerson = {
     id: number;
     name: string;
     designation: string | null;
+    department: string | null;
     photo_url: string | null;
+    day: number;
+    is_today: boolean;
+};
+
+/** This month's birthdays, sorted by day (the month and "today" decided on the server, in the company's time zone). */
+type Birthdays = {
+    month: number;
+    label: string;
+    today: number;
+    people: BirthdayPerson[];
 };
 
 /** Today's late people in the viewer's scope (attendance.view-all / view-team only). */
@@ -116,7 +127,7 @@ type AttendanceTrend = {
 
 type Props = {
     employeeCount?: EmployeeCount;
-    birthdays?: Birthday[];
+    birthdays?: Birthdays;
     /** The attendance day the "today" figures belong to (sent with any attendance figures). */
     attendanceDay?: AttendanceDay;
     attendanceToday?: AttendanceToday;
@@ -402,7 +413,7 @@ export default function Dashboard({
                     )}
                     <ExitsWaitingCard waiting={exitsWaiting} />
                     <UpcomingLeaversCard leavers={upcomingLeavers} />
-                    {birthdays && <BirthdaysCard people={birthdays} />}
+                    {birthdays && <BirthdaysCard birthdays={birthdays} />}
                 </section>
             </div>
         </>
@@ -741,42 +752,178 @@ function MyMonthCard({
     );
 }
 
-/** Admin and HR only: who has a birthday today (in the company's time zone, decided on the server). */
-function BirthdaysCard({ people }: { people: Birthday[] }) {
+/** "Jun 16" for a day of the given month (no year: none is sent). */
+function birthdayDate(month: number, day: number): string {
+    const name = new Date(2000, month - 1, 1).toLocaleString('en', {
+        month: 'short',
+    });
+
+    return `${name} ${day}`;
+}
+
+/** "Tomorrow", "In 3 days" for an upcoming birthday this month. */
+function birthdayCountdown(days: number): string {
+    return days === 1 ? 'Tomorrow' : `In ${days} days`;
+}
+
+/**
+ * Admin and HR only: everyone whose birthday falls this month, sorted by day. Today's people are highlighted, past days
+ * this month are dimmed and upcoming ones show how far away they are.
+ */
+function BirthdaysCard({ birthdays }: { birthdays: Birthdays }) {
+    const { month, label, today, people } = birthdays;
+    const todayCount = people.filter((p) => p.is_today).length;
+
     return (
-        <CardShell title="Today's Birthdays">
+        <CardShell
+            title="Birthdays this month"
+            action={
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-2.5 py-0.5 text-xs font-medium text-pink-700 dark:bg-pink-500/15 dark:text-pink-300">
+                    <Cake aria-hidden="true" className="size-3.5" />
+                    {label}
+                    {people.length > 0 && (
+                        <span className="tabular-nums">· {people.length}</span>
+                    )}
+                </span>
+            }
+        >
             {people.length === 0 ? (
-                <EmptyNote>No birthdays today.</EmptyNote>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                    <span className="flex size-12 items-center justify-center rounded-full bg-pink-50 text-pink-500 dark:bg-pink-500/15 dark:text-pink-300">
+                        <Cake aria-hidden="true" className="size-6" />
+                    </span>
+                    <div>
+                        <p className="text-sm font-medium">
+                            No birthdays in {label}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            Nobody celebrates this month. Check back next month.
+                        </p>
+                    </div>
+                </div>
             ) : (
-                <ul role="list" className="divide-y overflow-y-auto">
-                    {people.map((person) => (
-                        <li
-                            key={person.id}
-                            className="flex items-center gap-3 px-5 py-3"
-                        >
-                            <Avatar
-                                src={person.photo_url}
-                                name={person.name}
-                                size="md"
-                            />
-                            <div className="min-w-0">
-                                <Link
-                                    href={show(person.id)}
-                                    className="block truncate text-sm font-medium hover:underline"
+                <>
+                    {todayCount > 0 && (
+                        <p className="sr-only">
+                            {todayCount === 1
+                                ? '1 birthday today.'
+                                : `${todayCount} birthdays today.`}
+                        </p>
+                    )}
+                    <ul
+                        role="list"
+                        className="flex max-h-96 flex-col gap-1 overflow-y-auto p-2"
+                    >
+                        {people.map((person) => {
+                            const past = person.day < today;
+                            const place = [
+                                person.designation,
+                                person.department,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ');
+
+                            return (
+                                <li
+                                    key={person.id}
+                                    className={cn(
+                                        'relative flex items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 transition-colors',
+                                        person.is_today
+                                            ? 'bg-linear-to-r from-pink-50 via-amber-50 to-transparent ring-1 ring-pink-200 dark:from-pink-500/15 dark:via-amber-500/10 dark:ring-pink-500/30'
+                                            : 'hover:bg-muted/60',
+                                        past && 'opacity-55',
+                                    )}
                                 >
-                                    {person.name}
-                                </Link>
-                                {person.designation && (
-                                    <div className="truncate text-xs text-muted-foreground">
-                                        {person.designation}
+                                    {person.is_today && <Confetti />}
+                                    <div
+                                        className={cn(
+                                            'shrink-0 rounded-full',
+                                            person.is_today &&
+                                                'ring-2 ring-pink-400 ring-offset-2 ring-offset-background',
+                                        )}
+                                    >
+                                        <Avatar
+                                            src={person.photo_url}
+                                            name={person.name}
+                                            size="md"
+                                        />
                                     </div>
-                                )}
-                            </div>
-                        </li>
-                    ))}
-                </ul>
+                                    <div className="relative min-w-0 flex-1">
+                                        <Link
+                                            href={show(person.id)}
+                                            className="block truncate text-sm font-medium hover:underline"
+                                        >
+                                            {person.name}
+                                        </Link>
+                                        {place && (
+                                            <div className="truncate text-xs text-muted-foreground">
+                                                {place}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="relative shrink-0 text-right">
+                                        {person.is_today ? (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-pink-500 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
+                                                <PartyPopper
+                                                    aria-hidden="true"
+                                                    className="size-3.5"
+                                                />
+                                                Today
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <div className="text-sm font-medium tabular-nums">
+                                                    {birthdayDate(
+                                                        month,
+                                                        person.day,
+                                                    )}
+                                                </div>
+                                                <div className="text-xs text-muted-foreground">
+                                                    {past
+                                                        ? 'Passed'
+                                                        : birthdayCountdown(
+                                                              person.day -
+                                                                  today,
+                                                          )}
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
             )}
         </CardShell>
+    );
+}
+
+/** A few decorative confetti dots behind today's birthday row. */
+function Confetti() {
+    const dots = [
+        'left-[38%] top-1.5 bg-pink-400',
+        'left-[52%] bottom-1.5 bg-amber-400',
+        'left-[64%] top-2 bg-sky-400',
+        'left-[72%] bottom-2 bg-emerald-400',
+        'left-[46%] top-1/2 bg-violet-400',
+    ];
+
+    return (
+        <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+        >
+            {dots.map((dot) => (
+                <span
+                    key={dot}
+                    className={cn(
+                        'absolute size-1.5 rotate-45 rounded-[1px] opacity-70',
+                        dot,
+                    )}
+                />
+            ))}
+        </span>
     );
 }
 

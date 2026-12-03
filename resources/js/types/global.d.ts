@@ -1,3 +1,4 @@
+import type { PortalPunch } from '@/components/attendance/portal-punch-card';
 import type { Auth } from '@/types/auth';
 
 declare module 'react' {
@@ -31,6 +32,8 @@ declare module '@inertiajs/core' {
                 version: string;
                 pending: number;
             } | null;
+            /** People allowed to clock in from the portal (PortalPunch::card), else null: the header's clock control. */
+            punchClock: PortalPunch | null;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

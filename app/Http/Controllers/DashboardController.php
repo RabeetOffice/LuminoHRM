@@ -15,7 +15,6 @@ use App\Support\Leave\DashboardLeave;
 use App\Support\Leave\LeaveBalances;
 use App\Support\Payroll\DashboardPayroll;
 use App\Support\Performance\ReviewsWaiting;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
@@ -28,9 +27,10 @@ use Inertia\Response;
  *   employeeCount  {scope: 'company'|'team', total, probation}  for employees.view-all / employees.view-team only.
  *                  Active + probation employees inside EmployeeAccess::scope (Admin/HR: the company; a Manager:
  *                  their own record + direct reports). A plain Employee gets no key and no tile.
- *   birthdays      [{id, name, designation, photo_url}]  for employees.view-all only (the date of birth is
- *                  restricted). Active + probation people whose birthday is today in the company's display zone;
- *                  29 February birthdays show on 28 February in other years. Never the date or the year.
+ *   birthdays      {month, label, today, people: [{id, name, designation, department, photo_url, day, is_today}]}  for
+ *                  employees.view-all only (the date of birth is restricted). Active + probation people whose birthday
+ *                  falls in the current month of the company's display zone, sorted by day; 29 February birthdays show
+ *                  on the 28th in other years. Only the day of the month is sent: never the year or the full date.
  *   attendanceToday, lateToday, attendanceTrend
  *                  for attendance.view-all / attendance.view-team only, over the same people as employeeCount
  *                  (App\Support\Attendance\DashboardAttendance: today's counts, today's late people, the last 30 closed
@@ -204,39 +204,50 @@ class DashboardController extends Controller
         ];
     }
 
-    /** @return list<array{id: int, name: string, designation: string|null, photo_url: string|null}> */
+    /**
+     * Everyone (active or probation) whose birthday falls in the current month of the company's display zone, sorted by
+     * day then name. Each person carries only the day of the month (never the year or the full date).
+     *
+     * @return array{month: int, label: string, today: int, people: list<array{id: int, name: string, designation: string|null, department: string|null, photo_url: string|null, day: int, is_today: bool}>}
+     */
     private function birthdays(EmployeeAccess $access): array
     {
         $today = Date::now()->setTimezone($this->displayZone());
         $month = (int) $today->format('n');
         $day = (int) $today->format('j');
         // Born on 29 February: celebrated on 28 February when this year has no 29th.
-        $leaplings = $month === 2 && $day === 28 && ! $today->isLeapYear();
+        $leapless = $month === 2 && ! $today->isLeapYear();
 
         $people = $access->scope(Employee::query())
             ->whereIn('status', self::COUNTED)
             ->whereNotNull('dob')
-            ->where(function (Builder $q) use ($month, $day, $leaplings) {
-                $q->where(fn (Builder $w) => $w->whereMonth('dob', $month)->whereDay('dob', $day));
-
-                if ($leaplings) {
-                    $q->orWhere(fn (Builder $w) => $w->whereMonth('dob', 2)->whereDay('dob', 29));
-                }
-            })
-            // dob is only filtered on; it is never selected, so it cannot slip into the props.
-            ->select(['id', 'first_name', 'last_name', 'designation_id', 'photo_path', 'updated_at'])
-            ->with('designation:id,name')
-            ->orderBy('first_name')
-            ->orderBy('last_name')
-            ->orderBy('id')
+            ->whereMonth('dob', $month)
+            // dob is read only to work out the day of the month; it is never sent.
+            ->select(['id', 'first_name', 'last_name', 'department_id', 'designation_id', 'photo_path', 'dob', 'updated_at'])
+            ->with(['designation:id,name', 'department:id,name'])
             ->get();
 
-        return array_values($people->map(fn (Employee $e) => [
-            'id' => $e->id,
-            'name' => $e->full_name,
-            'designation' => $e->designation?->name,
-            'photo_url' => EmployeeFiles::photoUrl($e),
-        ])->all());
+        $rows = $people->map(function (Employee $e) use ($day, $leapless) {
+            $born = (int) $e->dob->format('j');
+            $celebrated = $leapless && $born === 29 ? 28 : $born;
+
+            return [
+                'id' => $e->id,
+                'name' => $e->full_name,
+                'designation' => $e->designation?->name,
+                'department' => $e->department?->name,
+                'photo_url' => EmployeeFiles::photoUrl($e),
+                'day' => $celebrated,
+                'is_today' => $celebrated === $day,
+            ];
+        })->sortBy([['day', 'asc'], ['name', 'asc'], ['id', 'asc']]);
+
+        return [
+            'month' => $month,
+            'label' => $today->format('F'),
+            'today' => $day,
+            'people' => array_values($rows->all()),
+        ];
     }
 
     /** The company display timezone, or the app timezone when the setting is unusable. */

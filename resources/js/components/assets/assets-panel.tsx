@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { StatusPill } from '@/components/hrm/status-pill';
 import { assetConditionLabel } from '@/lib/assets';
 import { formatMoney } from '@/lib/payroll';
@@ -48,6 +49,7 @@ function AssetRow({
 
     return (
         <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+            <AssetIcon category={asset.category} name={asset.name} />
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
                     {canOpen ? (
@@ -185,10 +187,18 @@ export function MyAssetsCard({ mine }: { mine: MyAssets }) {
                     <p className="text-3xl font-semibold tabular-nums">
                         {mine.count}
                     </p>
-                    <ul role="list" className="mt-3 grid gap-1.5 text-sm">
+                    <ul role="list" className="mt-3 grid gap-2 text-sm">
                         {mine.names.map((name, index) => (
-                            <li key={`${index}-${name}`} className="truncate">
-                                {name}
+                            <li
+                                key={`${index}-${name}`}
+                                className="flex min-w-0 items-center gap-2.5"
+                            >
+                                <AssetIcon
+                                    category={null}
+                                    name={name}
+                                    size="sm"
+                                />
+                                <span className="truncate">{name}</span>
                             </li>
                         ))}
                     </ul>

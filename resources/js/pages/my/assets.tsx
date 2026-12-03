@@ -1,5 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import { Package } from 'lucide-react';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { DataTable } from '@/components/hrm/data-table';
 import type {
     DataTableColumn,
@@ -50,26 +51,34 @@ export default function MyAssets({ employee, holding, history }: Props) {
             key: 'asset',
             header: 'Asset',
             cell: (row) => (
-                <div className="grid gap-0.5">
-                    <div className="flex flex-wrap items-center gap-x-2">
-                        <span className="font-medium">{row.name}</span>
-                        <CodeBadge code={row.code} />
-                    </div>
-                    {row.category && (
-                        <span className="text-xs text-muted-foreground">
-                            {row.category}
+                <div className="flex items-start gap-3">
+                    <AssetIcon
+                        category={row.category}
+                        name={row.name}
+                        size="sm"
+                        className="mt-0.5"
+                    />
+                    <div className="grid min-w-0 gap-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                            <span className="font-medium">{row.name}</span>
+                            <CodeBadge code={row.code} />
+                        </div>
+                        {row.category && (
+                            <span className="text-xs text-muted-foreground">
+                                {row.category}
+                            </span>
+                        )}
+                        {/* The columns hidden on narrow screens, stacked under the asset. */}
+                        <span className="text-xs text-muted-foreground sm:hidden">
+                            Given {formatDate(row.assigned_on, dateFormat)} ·
+                            Returned {formatDate(row.returned_on, dateFormat)}
                         </span>
-                    )}
-                    {/* The columns hidden on narrow screens, stacked under the asset. */}
-                    <span className="text-xs text-muted-foreground sm:hidden">
-                        Given {formatDate(row.assigned_on, dateFormat)} ·
-                        Returned {formatDate(row.returned_on, dateFormat)}
-                    </span>
-                    <span className="text-xs text-muted-foreground md:hidden">
-                        Out: {assetConditionLabel(row.condition_out)}
-                        {row.return_condition &&
-                            ` · Back: ${assetConditionLabel(row.return_condition)}`}
-                    </span>
+                        <span className="text-xs text-muted-foreground md:hidden">
+                            Out: {assetConditionLabel(row.condition_out)}
+                            {row.return_condition &&
+                                ` · Back: ${assetConditionLabel(row.return_condition)}`}
+                        </span>
+                    </div>
                 </div>
             ),
         },
@@ -137,21 +146,30 @@ export default function MyAssets({ employee, holding, history }: Props) {
                                     {holding.map((asset) => (
                                         <li
                                             key={asset.id}
-                                            className="grid gap-2 rounded-xl border bg-card p-4 shadow-xs"
+                                            className="grid gap-3 rounded-xl border bg-card p-4 shadow-xs transition-shadow hover:shadow-md"
                                         >
-                                            <div className="flex flex-wrap items-center gap-x-2">
-                                                <span className="font-medium">
-                                                    {asset.name}
-                                                </span>
-                                                <CodeBadge code={asset.code} />
+                                            <div className="flex items-center gap-3">
+                                                <AssetIcon
+                                                    category={asset.category}
+                                                    name={asset.name}
+                                                />
+                                                <div className="grid min-w-0 gap-1">
+                                                    <span className="truncate font-medium">
+                                                        {asset.name}
+                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <CodeBadge
+                                                            code={asset.code}
+                                                        />
+                                                        {asset.category && (
+                                                            <span className="rounded-md border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/80">
+                                                                {asset.category}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <dl className="grid gap-1 text-sm">
-                                                {asset.category && (
-                                                    <Line
-                                                        label="Category"
-                                                        value={asset.category}
-                                                    />
-                                                )}
+                                            <dl className="grid gap-1 border-t pt-3 text-sm">
                                                 {asset.serial_number && (
                                                     <Line
                                                         label="Serial number"

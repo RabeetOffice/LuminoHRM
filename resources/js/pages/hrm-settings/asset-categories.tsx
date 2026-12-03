@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import AssetCategoryController from '@/actions/App/Http/Controllers/Settings/AssetCategoryController';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { ConfirmDialog } from '@/components/hrm/confirm-dialog';
 import { DataTable } from '@/components/hrm/data-table';
 import type { DataTableColumn } from '@/components/hrm/data-table';
@@ -77,13 +78,28 @@ export default function AssetCategories({ groups, categories }: Props) {
             key: 'name',
             header: 'Category',
             className: 'font-medium',
-            cell: (row) => row.name,
+            cell: (row) => (
+                <div className="flex items-center gap-3">
+                    <AssetIcon category={row.name} size="sm" />
+                    <span>{row.name}</span>
+                </div>
+            ),
         },
         {
             key: 'assets',
             header: 'Assets',
-            className: 'text-muted-foreground tabular-nums',
-            cell: (row) => assetsText(row.assets_count),
+            className: 'tabular-nums',
+            cell: (row) => (
+                <span
+                    className={
+                        row.assets_count > 0
+                            ? 'inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary'
+                            : 'text-sm text-muted-foreground'
+                    }
+                >
+                    {assetsText(row.assets_count)}
+                </span>
+            ),
         },
         {
             key: 'actions',

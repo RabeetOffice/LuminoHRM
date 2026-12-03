@@ -177,7 +177,7 @@ it('sends exactly the node fields and nothing restricted', function (string $rol
 
     expect($nodes)->not->toBeEmpty();
     foreach ($nodes as $node) {
-        expect(array_keys($node))->toBe(['id', 'name', 'code', 'designation', 'department', 'photo_url', 'manager_id']);
+        expect(array_keys($node))->toBe(['id', 'name', 'code', 'designation', 'department', 'photo_url', 'manager_id', 'second_manager_id']);
     }
 
     $body = $response->getContent();
@@ -201,7 +201,29 @@ it('fills each node from the record', function () {
         'department' => 'Finance',
         'photo_url' => null,
         'manager_id' => null,
+        'second_manager_id' => null,
     ]);
+});
+
+it('sends the second manager only when they are on the chart and differ from the first', function () {
+    $boss = orgPerson('Boss');
+    $lead = orgPerson('Lead');
+    $gone = orgPerson('Gone', null, 'resigned');
+    $both = orgPerson('Both');
+    $hiddenSecond = orgPerson('Hiddensecond');
+    $same = orgPerson('Same');
+    orgSetManager($both, $boss);
+    orgSetManager($hiddenSecond, $boss);
+    orgSetManager($same, $boss);
+    DB::table('employees')->where('id', $both->id)->update(['second_manager_id' => $lead->id]);
+    DB::table('employees')->where('id', $hiddenSecond->id)->update(['second_manager_id' => $gone->id]);
+    DB::table('employees')->where('id', $same->id)->update(['second_manager_id' => $boss->id]);
+
+    $nodes = orgNodes(userWithRole('admin'));
+
+    expect($nodes['Both Test']['second_manager_id'])->toBe($lead->id)
+        ->and($nodes['Hiddensecond Test']['second_manager_id'])->toBeNull()
+        ->and($nodes['Same Test']['second_manager_id'])->toBeNull();
 });
 
 // ---------------------------------------------------------------- bad data and cost

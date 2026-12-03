@@ -59,10 +59,7 @@ export function StatusTabs({
         <div
             role="tablist"
             aria-label={label}
-            className={cn(
-                'flex gap-1 overflow-x-auto border-b px-2 sm:px-4',
-                className,
-            )}
+            className={cn('tab-strip flex gap-1 px-2 sm:px-4', className)}
         >
             {tabs.map((tab, index) => {
                 const active = tab.key === value;
@@ -82,7 +79,7 @@ export function StatusTabs({
                         onClick={() => onChange(tab.key)}
                         onKeyDown={(event) => onKeyDown(event, index)}
                         className={cn(
-                            '-mb-px flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                            'flex shrink-0 items-center gap-2 rounded-t-md border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast) outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset',
                             active
                                 ? 'border-primary text-brand-ink'
                                 : 'border-transparent text-muted-foreground hover:text-foreground',

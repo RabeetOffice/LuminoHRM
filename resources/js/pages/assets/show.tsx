@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import AssetController from '@/actions/App/Http/Controllers/Assets/AssetController';
 import { AssetFormDialog } from '@/components/assets/asset-form-dialog';
 import type { AssetFormValues } from '@/components/assets/asset-form-dialog';
+import { AssetIcon } from '@/components/assets/asset-icon';
 import { AssetStatusPill } from '@/components/assets/asset-status-pill';
 import { AssignDialog } from '@/components/assets/assign-dialog';
 import { HistoryTable } from '@/components/assets/history-table';
@@ -204,9 +205,31 @@ export default function AssetPage({
 
                 <section
                     aria-label="Asset details"
-                    className="rounded-xl border bg-card p-4 shadow-xs md:p-6"
+                    className="rounded-xl border bg-card shadow-xs"
                 >
-                    <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="flex items-center gap-4 border-b p-4 md:px-6">
+                        <AssetIcon
+                            category={asset.category}
+                            name={asset.name}
+                            size="lg"
+                        />
+                        <div className="grid min-w-0 gap-1">
+                            <p className="truncate text-base font-semibold">
+                                {asset.name}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <span className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-foreground/80">
+                                    {asset.asset_code}
+                                </span>
+                                {asset.category && (
+                                    <span className="rounded-md border bg-muted/40 px-2 py-0.5 font-medium text-foreground/80">
+                                        {asset.category}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    <dl className="grid gap-5 p-4 sm:grid-cols-2 md:p-6 lg:grid-cols-4">
                         <Detail label="Status">
                             <AssetStatusPill status={asset.status} />
                         </Detail>

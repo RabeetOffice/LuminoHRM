@@ -18,6 +18,19 @@
 
 return [
     [
+        'version' => '1.6.0',
+        'date' => '2026-12-03',
+        'title' => 'Bulk edit, new organization chart and a better dark mode',
+        'changes' => [
+            ['new', 'Bulk edit on the Employees list: tick people (or select everyone matching the filters), choose what to change - department and designation, reports to, also reports to, shift, employment type, attendance exempt, clock in from the portal - check the old and new values, then save everyone at once.'],
+            ['new', 'Birthdays this month on the dashboard, with today\'s birthdays highlighted.'],
+            ['new', 'Clock in / Clock out in the top bar for people who may clock in from the portal.'],
+            ['improved', 'Organization chart: drag to move, zoom with the mouse wheel, pinch or the + and - buttons, smoother movement and new person cards.'],
+            ['improved', 'Assets show icons for laptops, PCs, monitors, mice, keyboards, headsets, phones and more; common asset categories are added.'],
+            ['improved', 'Dark mode reworked: clearer layers, readable text and softer borders. Thinner, tidier scrollbars everywhere, and no stray scrollbar on tab rows.'],
+        ],
+    ],
+    [
         'version' => '1.5.0',
         'date' => '2026-12-03',
         'title' => 'Two managers per person and a searchable designation list',

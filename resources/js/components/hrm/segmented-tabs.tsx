@@ -53,7 +53,7 @@ export function SegmentedTabs({
             role="tablist"
             aria-label={label}
             className={cn(
-                'flex overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground',
+                'scrollbar-none flex overflow-x-auto overflow-y-hidden rounded-lg bg-muted p-1 text-muted-foreground',
                 className,
             )}
         >
@@ -75,9 +75,9 @@ export function SegmentedTabs({
                         onClick={() => onChange(tab.key)}
                         onKeyDown={(event) => onKeyDown(event, index)}
                         className={cn(
-                            'min-w-28 flex-1 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                            'min-w-28 flex-1 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-(--duration-fast) outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset',
                             active
-                                ? 'bg-background text-foreground shadow-xs'
+                                ? 'bg-background text-foreground shadow-glass-xs dark:bg-white/10'
                                 : 'hover:text-foreground',
                         )}
                     >

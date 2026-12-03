@@ -10,6 +10,11 @@ import {
     Upload,
 } from 'lucide-react';
 import { useState } from 'react';
+import { BulkEditDialog } from '@/components/employees/bulk-edit-dialog';
+import type {
+    BulkOptions,
+    BulkSelection,
+} from '@/components/employees/bulk-edit-dialog';
 import { DeleteEmployeeDialog } from '@/components/employees/delete-employee-dialog';
 import { STATUS_TONE } from '@/components/employees/status-dialog';
 import { Avatar } from '@/components/hrm/avatar';
@@ -78,6 +83,8 @@ type Props = {
     };
     departments: Option[];
     designations: Option[];
+    /** The bulk edit dialog's choices; null for people who may not edit employees. */
+    bulkOptions: BulkOptions | null;
     can: { manage: boolean; delete: boolean; import: boolean; export: boolean };
 };
 
@@ -104,6 +111,9 @@ const statusLabel = (status: string) =>
 
 /** "Send set-password links" takes at most this many people per click (the server refuses more). */
 const MAX_LINKS = 50;
+
+/** The bulk edit takes at most this many people per run (the server refuses more). */
+const MAX_BULK = 500;
 
 function CodeBadge({ code }: { code: string }) {
     return (
@@ -169,30 +179,48 @@ export default function Employees({
     filters,
     departments,
     designations,
+    bulkOptions,
     can,
 }: Props) {
     const { url, props } = usePage();
     const dateFormat = props.app.dateFormat;
     const [deleting, setDeleting] = useState<EmployeeRow | null>(null);
-    // Selection for "Send set-password links": ids on the current page only, cleared when the rows change.
+    // Selection for "Send set-password links" and the bulk edit: ids on the current page, or (allMatching) every row
+    // matching the filters, which the server finds again. Cleared when the rows change.
     const [selected, setSelected] = useState<number[]>([]);
+    const [allMatching, setAllMatching] = useState(false);
     const [selectionFor, setSelectionFor] = useState(employees.data);
     const [confirmingLinks, setConfirmingLinks] = useState(false);
     const [sendingLinks, setSendingLinks] = useState(false);
+    const [bulkEditing, setBulkEditing] = useState(false);
 
     if (selectionFor !== employees.data) {
         setSelectionFor(employees.data);
         setSelected([]);
+        setAllMatching(false);
     }
 
     const pageIds = employees.data.map((row) => row.id);
     const allSelected =
         pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
-    const toggleRow = (id: number, on: boolean) =>
+    const toggleRow = (id: number, on: boolean) => {
+        setAllMatching(false);
         setSelected((current) =>
             on ? [...current, id] : current.filter((value) => value !== id),
         );
-    const toggleAll = (on: boolean) => setSelected(on ? pageIds : []);
+    };
+    const toggleAll = (on: boolean) => {
+        setAllMatching(false);
+        setSelected(on ? pageIds : []);
+    };
+    const clearSelection = () => {
+        setAllMatching(false);
+        setSelected([]);
+    };
+    const selectedCount = allMatching ? employees.total : selected.length;
+    // "Select all 47 in Production": offered once the whole page is ticked and more rows match than the page shows.
+    const offerAllMatching =
+        !allMatching && allSelected && employees.total > pageIds.length;
 
     const sendSelectedLinks = () =>
         router.post(
@@ -224,6 +252,18 @@ export default function Employees({
         filters.department_id !== null ||
         filters.designation_id !== null ||
         filters.status !== '';
+
+    const bulkSelection: BulkSelection = allMatching
+        ? { all: true, filters: exportQuery }
+        : { all: false, ids: selected };
+    const filteredDepartment = departments.find(
+        (d) => d.id === filters.department_id,
+    );
+    const matchingScope = filteredDepartment
+        ? ` in ${filteredDepartment.name}`
+        : filtering
+          ? ' matching'
+          : '';
 
     const visit = (
         changes: Parameters<typeof nextTableUrl>[1],
@@ -498,29 +538,72 @@ export default function Employees({
                         role="tabpanel"
                         aria-labelledby={statusTabId(ID_PREFIX, status)}
                     >
-                        {can.manage && selected.length > 0 && (
+                        {can.manage && selectedCount > 0 && (
                             <div className="flex flex-col gap-2 border-b bg-muted/40 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-                                <p className="text-sm" aria-live="polite">
-                                    {selected.length} selected
-                                    {selected.length > MAX_LINKS &&
-                                        ` (at most ${MAX_LINKS} at a time)`}
+                                <p
+                                    className="flex flex-wrap items-center gap-x-2 text-sm"
+                                    aria-live="polite"
+                                >
+                                    <span>
+                                        {allMatching
+                                            ? `All ${selectedCount} matching selected`
+                                            : `${selectedCount} selected`}
+                                    </span>
+                                    {offerAllMatching && (
+                                        <Button
+                                            variant="link"
+                                            size="sm"
+                                            className="h-auto p-0"
+                                            onClick={() => setAllMatching(true)}
+                                        >
+                                            Select all {employees.total}
+                                            {matchingScope}
+                                        </Button>
+                                    )}
                                 </p>
                                 <div className="flex flex-wrap gap-2">
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => setSelected([])}
+                                        onClick={clearSelection}
                                     >
-                                        Clear selection
+                                        Clear
                                     </Button>
-                                    <Button
-                                        size="sm"
-                                        disabled={selected.length > MAX_LINKS}
-                                        onClick={() => setConfirmingLinks(true)}
-                                    >
-                                        <KeyRound />
-                                        Send set-password links
-                                    </Button>
+                                    {!allMatching && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={
+                                                selected.length > MAX_LINKS
+                                            }
+                                            title={
+                                                selected.length > MAX_LINKS
+                                                    ? `At most ${MAX_LINKS} at a time`
+                                                    : undefined
+                                            }
+                                            onClick={() =>
+                                                setConfirmingLinks(true)
+                                            }
+                                        >
+                                            <KeyRound />
+                                            Send set-password links
+                                        </Button>
+                                    )}
+                                    {bulkOptions && (
+                                        <Button
+                                            size="sm"
+                                            disabled={selectedCount > MAX_BULK}
+                                            title={
+                                                selectedCount > MAX_BULK
+                                                    ? `At most ${MAX_BULK} at a time. Narrow the filters.`
+                                                    : undefined
+                                            }
+                                            onClick={() => setBulkEditing(true)}
+                                        >
+                                            <Pencil />
+                                            Edit selected
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -630,6 +713,20 @@ export default function Employees({
                 employee={deleting}
                 onClose={() => setDeleting(null)}
             />
+
+            {bulkEditing && bulkOptions && (
+                <BulkEditDialog
+                    selection={bulkSelection}
+                    count={selectedCount}
+                    departments={departments}
+                    options={bulkOptions}
+                    onClose={() => setBulkEditing(false)}
+                    onSaved={() => {
+                        setBulkEditing(false);
+                        clearSelection();
+                    }}
+                />
+            )}
 
             <ConfirmDialog
                 open={confirmingLinks}

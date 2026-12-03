@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Attendance\AttendanceClock;
+use App\Support\Attendance\PortalPunch;
 use App\Support\Branding;
 use App\Support\EmployeeRoles;
 use App\Support\System\SystemUpdater;
@@ -67,6 +69,11 @@ class HandleInertiaRequests extends Middleware
             // Admins only (settings.manage): whether "Update system" has something to apply, for the sidebar's
             // "New" badge on Updates. Cached for a minute; false on a server whose tables do not exist yet.
             'updateFlag' => fn () => $request->user()?->can('settings.manage') ? SystemUpdater::flag() : null,
+            // People allowed to clock in from the portal (PortalPunch::allowed), else null: the header's Clock in / Clock
+            // out control. The same card the Dashboard shows; a user without an employee record costs no query.
+            'punchClock' => fn () => $request->user()?->employee_id !== null
+                ? PortalPunch::card((int) $request->user()->employee_id, app(AttendanceClock::class))
+                : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

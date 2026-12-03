@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { Moon, Sun } from 'lucide-react';
+import { HeaderPunchClock } from '@/components/attendance/header-punch-clock';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -75,7 +76,8 @@ export function AppSidebarHeader({
                 <SidebarTrigger className="-ml-1" />
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
+                <HeaderPunchClock />
                 <ThemeToggle />
                 <AvatarMenu />
             </div>

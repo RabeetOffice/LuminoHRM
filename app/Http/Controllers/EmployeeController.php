@@ -94,6 +94,8 @@ class EmployeeController extends Controller
                 ->orderBy('id')
                 ->get(['id', 'name'])
                 ->all(),
+            // The bulk edit dialog's choices (EmployeeBulkController); only for people who may edit employees.
+            'bulkOptions' => $access->canManage() ? $this->bulkOptions($user) : null,
             'can' => [
                 'manage' => $access->canManage(),
                 // Per record the answer also depends on history (see EmployeeAccess::canDelete); the server decides then.
@@ -285,6 +287,32 @@ class EmployeeController extends Controller
         ];
     }
 
+    /**
+     * The choices of the list's bulk edit dialog: every designation (with its department, for the picker), the shifts
+     * (the default first, as on the form) and the employment types.
+     *
+     * @return array<string, mixed>
+     */
+    private function bulkOptions(User $user): array
+    {
+        return [
+            'designations' => Designation::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'department_id'])->all(),
+            'shifts' => $this->shiftOptions(),
+            'employmentTypes' => config('hrm.employees.employment_types'),
+            'createDesignation' => $user->can('org.manage'),
+        ];
+    }
+
+    /** @return list<array{id: int, name: string, start_time: string, end_time: string, is_default: bool}> */
+    private function shiftOptions(): array
+    {
+        // The default first ("no shift of their own" means the default), then by name.
+        return array_values(Shift::query()->orderByDesc('is_default')->orderBy('name')->orderBy('id')
+            ->get(['id', 'name', 'start_time', 'end_time', 'is_default'])
+            ->map(fn (Shift $s) => ['id' => $s->id, 'name' => $s->name, 'start_time' => $s->start_time, 'end_time' => $s->end_time, 'is_default' => $s->is_default])
+            ->all());
+    }
+
     /** The add / edit page. Admin and HR, the only roles that reach it, see every field group, so nothing is filtered here. */
     private function form(Request $request, ?Employee $employee): Response
     {
@@ -312,11 +340,7 @@ class EmployeeController extends Controller
             'secondManager' => $employee?->secondManager === null ? null : $this->managerOption($employee->secondManager),
             'departments' => Department::options(),
             'designations' => Designation::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'department_id'])->all(),
-            // Shift choices: the default first ("no shift of their own" means the default), then by name.
-            'shifts' => Shift::query()->orderByDesc('is_default')->orderBy('name')->orderBy('id')
-                ->get(['id', 'name', 'start_time', 'end_time', 'is_default'])
-                ->map(fn (Shift $s) => ['id' => $s->id, 'name' => $s->name, 'start_time' => $s->start_time, 'end_time' => $s->end_time, 'is_default' => $s->is_default])
-                ->all(),
+            'shifts' => $this->shiftOptions(),
             'genders' => config('hrm.employees.genders'),
             'employmentTypes' => config('hrm.employees.employment_types'),
             // On create only Active or Probation; on edit the "Change status" dialog offers all five.
