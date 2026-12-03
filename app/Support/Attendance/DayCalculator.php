@@ -37,7 +37,8 @@ use InvalidArgumentException;
  *                with a 09:00 start and 15 minutes grace and 09:16:00 is late; late minutes are counted from the shift
  *                start (16 for 09:16), 0 when not late, and 0 on a half day. With fullShiftNotLate, a closed day
  *                with two or more kept punches whose worked minutes reach the shift's length (end - start) is not
- *                late either (present, 0 late minutes): the time was made up. Open days stay late until they close;
+ *                late either (present, 0 late minutes): the time was made up. Up to FULL_SHIFT_LEEWAY_MINUTES short still counts
+ *                (a 09:00-18:00 shift is made up from 535 worked minutes). Open days stay late until they close;
  *                early and overtime minutes are computed as usual;
  *   - early      whole minutes from clock-out to shift end, 0 when clock-out is at or after the end; closed days only;
  *   - worked     whole minutes from clock-in to clock-out, 0 with one punch (computed across midnight when the
@@ -69,6 +70,9 @@ use InvalidArgumentException;
  */
 final class DayCalculator
 {
+    /** With fullShiftNotLate: how many minutes short of the shift's length still count as the full shift worked. */
+    public const FULL_SHIFT_LEEWAY_MINUTES = 5;
+
     private const PUNCH_FORMAT = 'Y-m-d H:i:s';
 
     /** Two kept punches closer than this (seconds) on a closed working day are flagged for attention. */
@@ -217,8 +221,9 @@ final class DayCalculator
 
         // Full shift worked (company setting): a closed day clocked in late is not late when the minutes worked reach
         // the shift's whole length. Open days stay late from the first punch until the day closes.
+        // Leaving a few minutes short of the full length still counts (FULL_SHIFT_LEEWAY_MINUTES).
         if ($in->fullShiftNotLate && $in->closed && $last !== null && $late > 0
-            && $worked >= $this->minutes($start, $end)) {
+            && $worked >= $this->minutes($start, $end) - self::FULL_SHIFT_LEEWAY_MINUTES) {
             $late = 0;
         }
 

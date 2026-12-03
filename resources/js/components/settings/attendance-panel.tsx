@@ -154,7 +154,7 @@ export function AttendancePanel({ values }: { values: AttendanceValues }) {
                 <CheckField
                     id="att-full-shift"
                     label="Not late when the full shift is worked"
-                    hint="Someone who clocks in late but still works the whole shift length (for example 9 hours on a 9-hour shift) is marked present, not late, once the day is over."
+                    hint="Someone who clocks in late but still works the whole shift length (for example 9 hours on a 9-hour shift) is marked present, not late, once the day is over. Leaving up to 5 minutes short still counts."
                     checked={data.full_shift_not_late}
                     error={errors.full_shift_not_late}
                     onChange={(v) => setData('full_shift_not_late', v)}

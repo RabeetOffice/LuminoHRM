@@ -122,3 +122,36 @@ it('applies the setting to a manual correction of a past day', function () {
     expect(fsRow($e, '2026-11-23')->only(['status', 'late_minutes', 'is_manual']))
         ->toBe(['status' => 'present', 'late_minutes' => 0, 'is_manual' => true]);
 });
+
+it('still counts the full shift when the person leaves up to 5 minutes short', function () {
+    $short = fsEmployee();
+    punch($short, '2026-11-23 09:30:00');
+    punch($short, '2026-11-23 18:25:00'); // 535 minutes of 540: 5 short
+
+    $tooShort = fsEmployee();
+    punch($tooShort, '2026-11-23 09:30:00');
+    punch($tooShort, '2026-11-23 18:24:00'); // 534 minutes: 6 short
+
+    $rebuilder = app(AttendanceRebuilder::class);
+    $rebuilder->rebuild($short, '2026-11-23');
+    $rebuilder->rebuild($tooShort, '2026-11-23');
+
+    expect(fsRow($short, '2026-11-23')->only(['status', 'late_minutes', 'worked_minutes']))
+        ->toBe(['status' => 'present', 'late_minutes' => 0, 'worked_minutes' => 535])
+        ->and(fsRow($tooShort, '2026-11-23')->only(['status', 'late_minutes']))->toBe(['status' => 'late', 'late_minutes' => 30]);
+});
+
+it('decides the days closed before the rule again when the update runs', function () {
+    Settings::set('attendance', ['full_shift_not_late' => false]);
+    $e = fsEmployee();
+    punch($e, '2026-11-23 10:37:00');
+    punch($e, '2026-11-23 19:59:00');
+    app(AttendanceRebuilder::class)->closeDay('2026-11-23');
+    expect(fsRow($e, '2026-11-23')->status)->toBe('late');
+
+    Settings::set('attendance', ['full_shift_not_late' => true]);
+    (require database_path('migrations/2026_12_03_110000_rebuild_attendance_for_full_shift_rule.php'))->up();
+
+    expect(fsRow($e, '2026-11-23')->only(['status', 'late_minutes', 'worked_minutes']))
+        ->toBe(['status' => 'present', 'late_minutes' => 0, 'worked_minutes' => 562]);
+});

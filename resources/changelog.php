@@ -18,6 +18,16 @@
 
 return [
     [
+        'version' => '1.3.1',
+        'date' => '2026-12-03',
+        'title' => 'Full-shift days no longer show as late, and drop-down fixes',
+        'changes' => [
+            ['fixed', 'Days that ended before the full-shift rule arrived still showed Late although the whole shift was worked. Update system now decides every day since attendance started again (days corrected by hand and approved payroll months are left as they are).'],
+            ['improved', 'Full-shift rule: leaving up to 5 minutes short of the shift length still counts as the full shift worked.'],
+            ['fixed', 'The "Rows per page" list under a table opened as a tiny box with one row. Drop-down lists near the bottom of the screen now open upwards and show every option.'],
+        ],
+    ],
+    [
         'version' => '1.3.0',
         'date' => '2026-12-03',
         'title' => 'Sub-departments, LUM employee IDs and the full-shift rule',

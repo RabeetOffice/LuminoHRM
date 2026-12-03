@@ -75,7 +75,9 @@ function SelectContent({
         position={position}
         side={side}
         sideOffset={sideOffset}
-        avoidCollisions={false}
+        // Flip above the trigger when there is no room below (the table's "Rows per page" sits at the bottom of the
+        // page; with collisions off it opened downwards into a one-row sliver).
+        collisionPadding={8}
         align={align}
         {...props}
       >
@@ -83,8 +85,9 @@ function SelectContent({
         <SelectPrimitive.Viewport
           className={cn(
             "p-1",
+            // No fixed height: pinned to the trigger's height, the list showed one option at a time.
             position === "popper" &&
-              "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1"
+              "w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1"
           )}
         >
           {children}
