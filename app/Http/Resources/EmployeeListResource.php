@@ -12,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (name, code, work email, department, designation, status, joining date) ever reaches the list, for every role.
  * Never add a field that is not in those groups here, and never return the model itself.
  *
- * Needs `department`, `designation` and `user` (id, employee_id, is_active) loaded, and `photo_path` and `updated_at`
+ * Needs `department` (with `department.parent`), `designation` and `user` (id, employee_id, is_active) loaded, and `photo_path` and `updated_at`
  * selected, so a page of rows costs no extra queries per row.
  *
  * @property Employee $resource
@@ -38,7 +38,7 @@ class EmployeeListResource extends JsonResource
             'email' => $employee->email,
             // The authorised photo route with a version, or null (initials). Needs photo_path and updated_at selected.
             'photo_url' => EmployeeFiles::photoUrl($employee),
-            'department' => $employee->department->name,
+            'department' => $employee->department->label(),
             'designation' => $employee->designation->name,
             'status' => $employee->status,
             'joining_date' => $employee->joining_date->format('Y-m-d'),

@@ -83,7 +83,7 @@ final class LeaveBalancesExport implements FromArray, WithCustomValueBinder, Wit
             $row = [
                 (string) $employee->employee_code,
                 (string) $employee->full_name,
-                (string) $employee->department?->name,
+                (string) $employee->department?->label(),
             ];
 
             foreach ($this->types as $type) {

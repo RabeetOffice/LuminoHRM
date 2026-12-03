@@ -282,7 +282,7 @@ function EmployeeFormPage({
                     hint={
                         can.editCode
                             ? editing
-                                ? 'Format LD-0001. Changing it affects reports.'
+                                ? 'Format LUM-045. Changing it affects reports.'
                                 : 'Leave empty to assign the next one automatically.'
                             : editing
                               ? 'Assigned automatically. Only an Admin can change it.'
@@ -297,7 +297,7 @@ function EmployeeFormPage({
                                 true,
                             )}
                             value={data.employee_code}
-                            placeholder={editing ? undefined : 'LD-0001'}
+                            placeholder={editing ? undefined : 'LUM-045'}
                             onChange={(e) =>
                                 set('employee_code', e.target.value)
                             }

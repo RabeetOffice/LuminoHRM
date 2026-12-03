@@ -8,7 +8,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Hands out employee codes: LD-0001, LD-0002, ... (zero-padded to 4 digits, growing past LD-9999).
+ * Hands out employee codes: LUM-001, LUM-002, ... (zero-padded to 3 digits, growing past LUM-999), after the highest
+ * LUM- code in use.
  *
  * How a caller uses it (the code is only reserved by saving the row, so read and save in ONE transaction):
  *
@@ -32,10 +33,17 @@ use Illuminate\Support\Facades\DB;
  */
 class EmployeeCode
 {
-    public const PREFIX = 'LD-';
+    /** The company's employee IDs: LUM-045, LUM-100 (the number is also the person's user ID on the machine). */
+    public const PREFIX = 'LUM-';
 
-    /** What a typed code must look like (LD- and at least four digits); the form and the import validate with it. */
-    public const PATTERN = '/^LD-\d{4,}$/';
+    /** Digits a new code is zero-padded to (LUM-001); larger numbers simply grow (LUM-1000). */
+    public const DIGITS = 3;
+
+    /**
+     * What a typed code must look like: LUM- and at least three digits. Codes handed out before the company format
+     * (LD- and four digits) stay valid, so those employees can still be saved; new codes are never given that form.
+     */
+    public const PATTERN = '/^(?:LUM-\d{3,}|LD-\d{4,})$/';
 
     /** The next free code. Call it inside the transaction that will save the employee (see the class comment). */
     public static function next(): string
@@ -44,13 +52,27 @@ class EmployeeCode
             $highest = 0;
 
             foreach (self::lockedCodes()->pluck('employee_code') as $code) {
-                if (preg_match('/^LD-(\d+)$/', (string) $code, $m) === 1) {
-                    $highest = max($highest, (int) $m[1]);
+                $number = self::number((string) $code);
+
+                if ($number !== null) {
+                    $highest = max($highest, $number);
                 }
             }
 
-            return self::PREFIX.str_pad((string) ($highest + 1), 4, '0', STR_PAD_LEFT);
+            return self::format($highest + 1);
         });
+    }
+
+    /** LUM-045 for 45. */
+    public static function format(int $number): string
+    {
+        return self::PREFIX.str_pad((string) $number, self::DIGITS, '0', STR_PAD_LEFT);
+    }
+
+    /** 45 for LUM-045; null for any other form (the old LD- codes never feed the LUM- sequence). */
+    public static function number(string $code): ?int
+    {
+        return preg_match('/^LUM-(\d+)$/', strtoupper($code), $m) === 1 ? (int) $m[1] : null;
     }
 
     /**

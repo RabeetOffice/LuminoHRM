@@ -707,11 +707,11 @@ it('skips the template example row and blank rows', function () {
 it('honours explicit codes for an Admin and assigns blank ones in file order', function () {
     $admin = userWithRole('admin');
     $org = impOrg();
-    Employee::factory()->create(['employee_code' => 'LD-0007', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
+    Employee::factory()->create(['employee_code' => 'LUM-007', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
 
     [$token, $preview] = impPreview($admin, [
         impRow(1),
-        impRow(2, ['Employee Code' => 'LD-0009']),
+        impRow(2, ['Employee Code' => 'LUM-009']),
         impRow(3, ['Manager Email' => 'person4@corp.test']),
         impRow(4),
         impRow(5),
@@ -721,7 +721,7 @@ it('honours explicit codes for an Admin and assigns blank ones in file order', f
     impRun($admin, $token)->assertRedirect('/employees');
 
     $codes = collect([1, 2, 3, 4, 5])->map(fn ($n) => Employee::firstWhere('email', "person{$n}@corp.test")->employee_code)->all();
-    expect($codes)->toBe(['LD-0008', 'LD-0009', 'LD-0010', 'LD-0011', 'LD-0012']);
+    expect($codes)->toBe(['LUM-008', 'LUM-009', 'LUM-010', 'LUM-011', 'LUM-012']);
 });
 
 it('refuses a filled Employee Code column for HR', function () {
@@ -739,7 +739,7 @@ it('assigns codes for HR imports', function () {
     [$token] = impPreview($hr, [impRow(1), impRow(2)]);
     impRun($hr, $token)->assertRedirect('/employees');
 
-    expect(Employee::orderBy('id')->pluck('employee_code')->all())->toBe(['LD-0001', 'LD-0002']);
+    expect(Employee::orderBy('id')->pluck('employee_code')->all())->toBe(['LUM-001', 'LUM-002']);
 });
 
 // ---------------------------------------------------------------- privileged accounts
@@ -800,7 +800,7 @@ it('imports a clean 300-row file in one transaction with sequential codes and co
     expect(User::whereNotNull('employee_id')->count())->toBe(300);
     for ($n = 1; $n <= 300; $n++) {
         $employee = Employee::firstWhere('email', "person{$n}@corp.test");
-        expect($employee->employee_code)->toBe(sprintf('LD-%04d', $n));
+        expect($employee->employee_code)->toBe(sprintf('LUM-%03d', $n));
         $expected = $n === 1 ? null : ($n <= 10 ? 'person1@corp.test' : 'person'.($n - 10).'@corp.test');
         expect($employee->manager?->email)->toBe($expected);
     }

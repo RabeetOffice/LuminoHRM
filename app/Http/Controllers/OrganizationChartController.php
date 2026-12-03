@@ -37,7 +37,7 @@ class OrganizationChartController extends Controller
         $people = (new EmployeeAccess($user))->scope(Employee::query())
             ->whereIn('status', self::STATUSES)
             ->select(['id', 'employee_code', 'first_name', 'last_name', 'department_id', 'designation_id', 'manager_id', 'photo_path', 'updated_at'])
-            ->with(['department:id,name', 'designation:id,name'])
+            ->with(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name'])
             ->orderBy('id')
             ->get();
 
@@ -52,7 +52,7 @@ class OrganizationChartController extends Controller
                 'name' => $e->full_name,
                 'code' => $e->employee_code,
                 'designation' => $e->designation?->name,
-                'department' => $e->department?->name,
+                'department' => $e->department?->label(),
                 'photo_url' => EmployeeFiles::photoUrl($e),
                 // Never the person themself (a loop through hidden people can lead back to them).
                 'manager_id' => $manager === $e->id ? null : $manager,

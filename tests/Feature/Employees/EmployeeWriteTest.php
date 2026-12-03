@@ -202,7 +202,7 @@ it('creates the employee, satellites and a login account in one go', function ()
     $employee = Employee::where('email', 'ayesha.khan@corp.test')->firstOrFail();
     $response->assertRedirect("/employees/{$employee->id}")->assertSessionHas('success');
 
-    expect($employee->employee_code)->toBe('LD-0001')
+    expect($employee->employee_code)->toBe('LUM-001')
         ->and($employee->first_name)->toBe('Ayesha')
         ->and($employee->cnic)->toBe('4220112345671')
         ->and($employee->status)->toBe('probation')
@@ -245,11 +245,11 @@ it('treats empty optional fields as null and creates no empty satellite rows', f
 });
 
 it('hands out the next code and keeps it', function () {
-    Employee::factory()->create(['employee_code' => 'LD-0041']);
+    Employee::factory()->create(['employee_code' => 'LUM-041']);
     $hr = userWithRole('hr');
 
     $this->actingAs($hr)->post('/employees', ewPayload())->assertSessionHasNoErrors();
-    expect(Employee::where('email', 'ayesha.khan@corp.test')->value('employee_code'))->toBe('LD-0042');
+    expect(Employee::where('email', 'ayesha.khan@corp.test')->value('employee_code'))->toBe('LUM-042');
 });
 
 it('keeps the code stable on update', function () {
@@ -263,11 +263,11 @@ it('keeps the code stable on update', function () {
 });
 
 it('lets an admin choose the code but ignores a code posted by HR', function () {
-    $this->actingAs(userWithRole('admin'))->post('/employees', ewPayload(['employee_code' => 'LD-0500']))->assertSessionHasNoErrors();
-    expect(Employee::where('email', 'ayesha.khan@corp.test')->value('employee_code'))->toBe('LD-0500');
+    $this->actingAs(userWithRole('admin'))->post('/employees', ewPayload(['employee_code' => 'LUM-500']))->assertSessionHasNoErrors();
+    expect(Employee::where('email', 'ayesha.khan@corp.test')->value('employee_code'))->toBe('LUM-500');
 
-    $this->actingAs(userWithRole('hr'))->post('/employees', ewPayload(['email' => 'b@corp.test', 'cnic' => '', 'device_user_id' => '', 'employee_code' => 'LD-0900']))->assertSessionHasNoErrors();
-    expect(Employee::where('email', 'b@corp.test')->value('employee_code'))->toBe('LD-0501');
+    $this->actingAs(userWithRole('hr'))->post('/employees', ewPayload(['email' => 'b@corp.test', 'cnic' => '', 'device_user_id' => '', 'employee_code' => 'LUM-900']))->assertSessionHasNoErrors();
+    expect(Employee::where('email', 'b@corp.test')->value('employee_code'))->toBe('LUM-501');
 });
 
 it('validates the code an admin types: format and uniqueness', function () {
@@ -1107,3 +1107,22 @@ it('records the acting user as the causer of the account creation entry', functi
     $entry = Activity::where('log_name', 'users')->where('description', 'like', 'Account created with role%')->first();
     expect($entry->causer_id)->toBe($hr->id);
 });
+
+it('keeps codes from before the LUM- format valid, and never continues their numbering', function () {
+    $legacy = Employee::factory()->create(['employee_code' => 'LD-0007']);
+    $admin = userWithRole('admin');
+
+    // An employee with an old LD- code can still be saved unchanged.
+    $this->actingAs($admin)->put("/employees/{$legacy->id}", ewEditPayload($legacy, ['first_name' => 'Kept']))->assertSessionHasNoErrors();
+    expect($legacy->fresh()->employee_code)->toBe('LD-0007');
+
+    // New codes follow the highest LUM- code only.
+    Employee::factory()->create(['employee_code' => 'LUM-101']);
+    $this->actingAs(userWithRole('hr'))->post('/employees', ewPayload())->assertSessionHasNoErrors();
+    expect(Employee::where('email', 'ayesha.khan@corp.test')->value('employee_code'))->toBe('LUM-102');
+});
+
+it('refuses a code in another format with the LUM-045 hint', function (string $code) {
+    $this->actingAs(userWithRole('admin'))->post('/employees', ewPayload(['employee_code' => $code]))
+        ->assertSessionHasErrors(['employee_code' => 'The code must look like LUM-045.']);
+})->with(['LUM-45', 'LD-01', 'lum045', 'EMP-001']);

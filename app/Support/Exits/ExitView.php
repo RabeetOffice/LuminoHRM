@@ -40,7 +40,7 @@ final class ExitView
      */
     public static function for(User $user, Resignation $resignation): array
     {
-        $resignation->loadMissing(['employee.department:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name']);
+        $resignation->loadMissing(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name']);
         $routing = new ExitRouting;
         $routing->prime([$resignation]);
 
@@ -140,7 +140,7 @@ final class ExitView
                 'id' => (int) $employee->id,
                 'code' => $employee->employee_code,
                 'name' => $employee->full_name,
-                'department' => $employee->department?->name,
+                'department' => $employee->department?->label(),
                 'designation' => $employee->designation?->name,
                 'manager' => $employee->manager?->full_name,
                 'status' => $employee->status,

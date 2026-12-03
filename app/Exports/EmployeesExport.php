@@ -32,7 +32,8 @@ final class EmployeesExport implements FromQuery, WithCustomValueBinder, WithEve
     public function query(): Builder
     {
         return $this->rows->with([
-            'department:id,name',
+            'department:id,name,parent_id',
+            'department.parent:id,name',
             'designation:id,name',
             'manager:id,email',
             'contact',
@@ -64,7 +65,8 @@ final class EmployeesExport implements FromQuery, WithCustomValueBinder, WithEve
             'dob' => $row->dob?->format('Y-m-d'),
             'gender' => EmployeeSheet::enumLabel($row->gender),
             'cnic' => EmployeeSheet::formatCnic($row->cnic),
-            'department' => $row->department?->name,
+            // "Production › Design" for a sub-department: the import reads it back.
+            'department' => $row->department?->label(),
             'designation' => $row->designation?->name,
             'manager_email' => $row->manager?->email,
             'joining_date' => $row->joining_date->format('Y-m-d'),

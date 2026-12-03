@@ -23,6 +23,8 @@ class AttendanceRequest extends SettingsGroupRequest
             'weekly_offs' => ['present', 'array', 'max:7'],
             'weekly_offs.*' => ['bail', 'string', 'distinct', Rule::in(self::DAYS)],
             'late_rule_count' => ['bail', 'required', 'integer', 'between:1,31'],
+            // A late clock-in is not late on a closed day when the shift's full length was worked.
+            'full_shift_not_late' => ['required', 'boolean'],
             'half_day_hours' => ['bail', 'required', 'integer', 'between:1,12'],
             'overtime_enabled' => ['required', 'boolean'],
             'overtime_min_minutes' => ['bail', 'required', 'integer', 'between:0,480'],

@@ -59,7 +59,8 @@ class AssignmentController extends Controller
             'asset:id,asset_code,name,asset_category_id',
             'asset.category:id,name',
             'employee:id,employee_code,first_name,last_name,department_id',
-            'employee.department:id,name',
+            'employee.department:id,name,parent_id',
+            'employee.department.parent:id,name',
         ]);
 
         AssetScope::assignments($user, $query);
@@ -81,7 +82,7 @@ class AssignmentController extends Controller
         }
 
         if ($department !== null) {
-            $query->whereIn('asset_assignments.employee_id', Employee::query()->select('id')->where('department_id', $department));
+            $query->whereIn('asset_assignments.employee_id', Employee::query()->select('id')->whereIn('department_id', Department::withChildrenIds($department)));
         }
 
         $this->search($query, $search);
@@ -106,8 +107,7 @@ class AssignmentController extends Controller
             'options' => [
                 'categories' => AssetCategory::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])
                     ->map(fn (AssetCategory $c) => ['id' => $c->id, 'name' => $c->name])->all(),
-                'departments' => Department::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])
-                    ->map(fn (Department $d) => ['id' => $d->id, 'name' => $d->name])->all(),
+                'departments' => Department::options(),
             ],
             'scope' => AssetScope::scopeName($user),
             'can' => ['return' => $all],
@@ -229,7 +229,7 @@ class AssignmentController extends Controller
                 'id' => $a->employee->id,
                 'code' => $a->employee->employee_code,
                 'name' => $a->employee->full_name,
-                'department' => $a->employee->department?->name,
+                'department' => $a->employee->department?->label(),
             ],
             'assigned_on' => $from,
             'returned_on' => $to,

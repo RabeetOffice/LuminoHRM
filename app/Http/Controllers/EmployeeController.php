@@ -57,7 +57,8 @@ class EmployeeController extends Controller
             // Explicit columns: only what the list shows leaves the database.
             ->select(['id', 'employee_code', 'first_name', 'last_name', 'email', 'department_id', 'designation_id', 'status', 'joining_date', 'photo_path', 'updated_at'])
             ->with([
-                'department:id,name',
+                'department:id,name,parent_id',
+                'department.parent:id,name',
                 'designation:id,name',
                 'user:id,employee_id,is_active',
             ])
@@ -86,9 +87,9 @@ class EmployeeController extends Controller
                 'view' => $this->view($request),
                 'per_page' => $perPage,
             ],
-            'departments' => Department::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])->all(),
+            'departments' => Department::options(),
             'designations' => Designation::query()
-                ->when($list->departmentId !== null, fn (Builder $q) => $q->where('department_id', $list->departmentId))
+                ->when($list->departmentId !== null, fn (Builder $q) => $q->whereIn('department_id', Department::withChildrenIds($list->departmentId)))
                 ->orderBy('name')
                 ->orderBy('id')
                 ->get(['id', 'name'])
@@ -308,7 +309,7 @@ class EmployeeController extends Controller
         return Inertia::render('employees/form', [
             'employee' => $employee === null ? null : $this->formEmployee($employee, $account, $currentRole),
             'manager' => $employee?->manager === null ? null : $this->managerOption($employee->manager),
-            'departments' => Department::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])->all(),
+            'departments' => Department::options(),
             'designations' => Designation::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'department_id'])->all(),
             // Shift choices: the default first ("no shift of their own" means the default), then by name.
             'shifts' => Shift::query()->orderByDesc('is_default')->orderBy('name')->orderBy('id')

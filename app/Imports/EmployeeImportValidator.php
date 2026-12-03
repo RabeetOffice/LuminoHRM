@@ -106,14 +106,43 @@ final class EmployeeImportValidator
 
     private function load(): void
     {
-        foreach (Department::query()->get(['id', 'name']) as $department) {
+        foreach (Department::query()->with('parent:id,name')->get(['id', 'name', 'parent_id']) as $department) {
             $this->departments[Names::key($department->name)] ??= $department->id;
-            $this->departmentNames[$department->id] = $department->name;
+            $this->departmentNames[$department->id] = $department->label();
+
+            if ($department->parent !== null) {
+                $this->departments[self::pathKey($department->parent->name, $department->name)] ??= $department->id;
+            }
         }
 
         foreach (Designation::query()->get(['id', 'name', 'department_id']) as $designation) {
             $this->designations[$designation->department_id][Names::key($designation->name)] ??= $designation->id;
         }
+    }
+
+    /**
+     * A department by its own name (a sub-department too: names are unique), or a sub-department written with its
+     * parent: "Production › Design", "Production / Design" or "Production > Design". Null when nothing matches.
+     */
+    private function departmentId(string $value): ?int
+    {
+        $id = $this->departments[Names::key($value)] ?? null;
+
+        if ($id === null) {
+            $parts = preg_split('/\s*[›\/>]\s*/u', $value);
+
+            if (is_array($parts) && count($parts) === 2) {
+                $id = $this->departments[self::pathKey($parts[0], $parts[1])] ?? null;
+            }
+        }
+
+        return $id;
+    }
+
+    /** The lookup key of a sub-department written with its parent. */
+    private static function pathKey(string $parent, string $child): string
+    {
+        return Names::key($parent).' › '.Names::key($child);
     }
 
     /**
@@ -172,7 +201,7 @@ final class EmployeeImportValidator
         $data['designation_id'] = null;
 
         if ($department !== null) {
-            $data['department_id'] = $this->departments[Names::key($department)] ?? null;
+            $data['department_id'] = $this->departmentId($department);
 
             if ($data['department_id'] === null) {
                 $errors[] = 'Department "'.self::shown($department).'" does not exist. Add it under Organization first.';

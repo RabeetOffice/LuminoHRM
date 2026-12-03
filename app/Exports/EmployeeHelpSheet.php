@@ -24,14 +24,14 @@ final class EmployeeHelpSheet implements FromArray, WithCustomValueBinder, WithE
         'dob' => 'Date as YYYY-MM-DD (DD/MM/YYYY and Excel dates are also read). At least 16 years before the joining date.',
         'gender' => 'One of the allowed values (any letter case).',
         'cnic' => '13 digits, with or without dashes (12345-1234567-1).',
-        'department' => 'The name of an existing department (see the list below).',
+        'department' => 'The name of an existing department (see the list below). For a sub-department, its own name or "Parent › Sub-department" ("Parent / Sub-department" also works).',
         'designation' => 'The name of a designation of that department (see the list below).',
         'manager_email' => 'Work email of an Active or Probation employee, or of another row in this file. Leave blank for none.',
         'joining_date' => 'Date as YYYY-MM-DD (DD/MM/YYYY and Excel dates are also read).',
         'employment_type' => 'One of the allowed values (any letter case).',
         'status' => 'One of the allowed values. Inactive, Resigned and Terminated people get a disabled login.',
         'device_user_id' => 'The ID the attendance machine knows the person by. Up to 20 characters, unique.',
-        'employee_code' => 'Leave blank: codes like LD-0001 are assigned in row order. Only an Admin may fill it.',
+        'employee_code' => 'Leave blank: codes like LUM-001 are assigned in row order (the number is also the person\'s user ID on the machine). Only an Admin may fill it.',
         'address' => 'Text, up to 1,000 characters.',
         'emergency_name' => 'Text, up to 100 characters.',
         'emergency_phone' => 'Text, up to 30 characters.',
@@ -67,9 +67,10 @@ final class EmployeeHelpSheet implements FromArray, WithCustomValueBinder, WithE
 
         $designations = Designation::query()->orderBy('name')->get(['name', 'department_id'])->groupBy('department_id');
 
-        foreach (Department::query()->orderBy('name')->get(['id', 'name']) as $department) {
-            $names = ($designations[$department->id] ?? collect())->pluck('name')->all();
-            $rows[] = [$department->name, implode(', ', $names)];
+        // A sub-department is listed as "Production › Design"; the import also takes its own name alone.
+        foreach (Department::options() as $department) {
+            $names = ($designations[$department['id']] ?? collect())->pluck('name')->all();
+            $rows[] = [$department['name'], implode(', ', $names)];
         }
 
         return $rows;

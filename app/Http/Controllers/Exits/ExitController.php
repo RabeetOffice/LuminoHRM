@@ -67,12 +67,12 @@ class ExitController extends Controller
         $open = ExitStates::open();
 
         $query = $routing->scope(Resignation::query(), $user)
-            ->with(['employee.department:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name'])
+            ->with(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name'])
             ->when($tab === 'waiting', fn (Builder $q) => $q->whereKey($waiting))
             ->when($tab === 'open', fn (Builder $q) => $q->whereIn('status', $open))
             ->when($tab === 'ended', fn (Builder $q) => $q->whereNotIn('status', $open))
             ->when($type !== '', fn (Builder $q) => $q->where('type', $type))
-            ->when($department !== null, fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->where('department_id', $department)))
+            ->when($department !== null, fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->whereIn('department_id', Department::withChildrenIds($department))))
             ->when($search !== '', fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->search($search)))
             ->orderBy('last_working_day')
             ->orderByDesc('id');
@@ -110,8 +110,7 @@ class ExitController extends Controller
             'counts' => ['waiting' => count($waiting), 'open' => $openCount, 'all' => $total, 'ended' => $total - $openCount],
             'filters' => ['tab' => $tab, 'search' => $search, 'type' => $type, 'department' => $department],
             'options' => [
-                'departments' => Department::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])
-                    ->map(fn (Department $d) => ['id' => $d->id, 'name' => $d->name])->all(),
+                'departments' => Department::options(),
                 'types' => array_values((array) config('hrm.exit.types')),
             ],
             'today' => app(AttendanceClock::class)->attendanceToday(),
@@ -137,7 +136,7 @@ class ExitController extends Controller
             ->whereIn('status', ['active', 'probation'])
             ->whereDoesntHave('openResignation')
             ->search($term)
-            ->with('department:id,name')
+            ->with('department:id,name,parent_id', 'department.parent:id,name')
             ->orderBy('first_name')->orderBy('last_name')->orderBy('id')
             ->limit(self::OPTIONS * 3)
             ->get(['id', 'employee_code', 'first_name', 'last_name', 'department_id', 'joining_date']);
@@ -150,7 +149,7 @@ class ExitController extends Controller
                     'id' => $e->id,
                     'code' => $e->employee_code,
                     'name' => $e->full_name,
-                    'department' => $e->department?->name,
+                    'department' => $e->department?->label(),
                     'joining_date' => $e->joining_date->format('Y-m-d'),
                 ])->values()->all(),
         ]);

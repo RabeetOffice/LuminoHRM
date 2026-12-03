@@ -45,7 +45,7 @@ final class AssetTemplateExport implements Export, WithMultipleSheets
                 ['On an existing asset a blank Serial, Purchase Date, Cost, Condition or Status keeps what is stored, and a row equal to the stored asset changes nothing, so importing the same file again changes nothing.'],
                 ['The import never takes an asset back: to give a held asset to someone else, or to change its status, return it on the asset page first.'],
                 [],
-                ['Example', '', "(blank) | Dell Latitude 5440 | Laptop | SN-12345 | 2026-01-15 | 185000 | Good | Assigned | LD-0001 | {$today}"],
+                ['Example', '', "(blank) | Dell Latitude 5440 | Laptop | SN-12345 | 2026-01-15 | 185000 | Good | Assigned | LUM-001 | {$today}"],
             ]),
         ];
     }

@@ -18,6 +18,17 @@
 
 return [
     [
+        'version' => '1.3.0',
+        'date' => '2026-12-03',
+        'title' => 'Sub-departments, LUM employee IDs and the full-shift rule',
+        'changes' => [
+            ['new', 'Sub-departments: a department can have sub-departments (for example Production › Development, Design, SEO, Content Writing, Social Media and Video Editing). Add, rename or move them under Organization. Filtering by a department includes its sub-departments.'],
+            ['new', 'The company\'s departments, sub-departments and designations are set up, ready for the staff import.'],
+            ['new', 'Not late when the full shift is worked: someone who works the whole shift that day is present, not late. Switch it off under Settings › Attendance › Late rule.'],
+            ['improved', 'Employee IDs now use the company format LUM-045 (the number is also the person\'s user ID on the attendance machine). Existing LD- codes still work.'],
+        ],
+    ],
+    [
         'version' => '1.2.4',
         'date' => '2026-12-03',
         'title' => 'Re-send punches works on older ZKTeco machines',

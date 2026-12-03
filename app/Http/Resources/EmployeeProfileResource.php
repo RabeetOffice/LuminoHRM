@@ -311,12 +311,12 @@ class EmployeeProfileResource extends JsonResource
     private function employment(): array
     {
         $employee = $this->resource;
-        $employee->loadMissing(['department:id,name', 'designation:id,name', 'manager:id,first_name,last_name,manager_id']);
+        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name', 'manager:id,first_name,last_name,manager_id']);
 
         $manager = $employee->manager;
 
         $data = [
-            'department' => $employee->department->name,
+            'department' => $employee->department->label(),
             'designation' => $employee->designation->name,
             // The id only when the viewer may open that person; otherwise a name with nothing to follow.
             'manager' => $manager === null ? null : [

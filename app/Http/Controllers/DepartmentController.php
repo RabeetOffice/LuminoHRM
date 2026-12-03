@@ -31,13 +31,24 @@ class DepartmentController extends Controller
         $departmentId = $request->query('department_id');
         $departmentId = is_scalar($departmentId) && ctype_digit((string) $departmentId) ? (int) $departmentId : null;
 
+        // Each top-level department followed by its sub-departments: sorted by the parent's name (or its own), then
+        // parent before children, then name. A search also finds the sub-departments of a matching parent.
         $departments = Department::query()
-            ->withCount('designations')
-            ->when($tab === 'departments' && $search !== '', fn (Builder $q) => $this->whereNameLike($q, 'name', $search))
-            ->orderBy('name');
+            ->select('departments.*')
+            ->leftJoin('departments as parents', 'parents.id', '=', 'departments.parent_id')
+            ->with('parent:id,name')
+            ->withCount(['designations', 'children'])
+            ->when($tab === 'departments' && $search !== '', fn (Builder $q) => $q->where(function (Builder $w) use ($search) {
+                $this->whereNameLike($w, 'departments.name', $search);
+                $w->orWhere(fn (Builder $p) => $this->whereNameLike($p, 'parents.name', $search));
+            }))
+            ->orderByRaw('COALESCE(parents.name, departments.name)')
+            ->orderByRaw('CASE WHEN departments.parent_id IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('departments.name')
+            ->orderBy('departments.id');
 
         $designations = Designation::query()
-            ->with('department:id,name')
+            ->with('department:id,name,parent_id', 'department.parent:id,name')
             ->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId))
             ->when($tab === 'designations' && $search !== '', fn (Builder $q) => $q->where(function (Builder $w) use ($search) {
                 $this->whereNameLike($w, 'name', $search);
@@ -58,6 +69,9 @@ class DepartmentController extends Controller
         $departmentsPage = $this->pageData($departmentsPaginator, fn (Department $d) => [
             'id' => $d->id,
             'name' => $d->name,
+            'parent_id' => $d->parent_id,
+            'parent_name' => $d->parent?->name,
+            'children_count' => $d->children_count,
             'designations_count' => $d->designations_count,
             'created_at' => $d->created_at?->toIso8601String(),
         ]);
@@ -65,7 +79,7 @@ class DepartmentController extends Controller
             'id' => $g->id,
             'name' => $g->name,
             'department_id' => $g->department_id,
-            'department_name' => $g->department->name,
+            'department_name' => $g->department->label(),
             'created_at' => $g->created_at?->toIso8601String(),
         ]);
 
@@ -77,7 +91,9 @@ class DepartmentController extends Controller
                 'departments' => Department::count(),
                 'designations' => Designation::count(),
             ],
-            'departmentOptions' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'departmentOptions' => Department::options(),
+            // Where a department may be placed: top-level departments only (one level of sub-departments).
+            'parentOptions' => Department::query()->whereNull('parent_id')->orderBy('name')->get(['id', 'name']),
             'filters' => [
                 'tab' => $tab,
                 'search' => $search,
@@ -91,7 +107,7 @@ class DepartmentController extends Controller
     {
         try {
             // One transaction with the audit entry the model writes: no entry, no change.
-            DB::transaction(fn () => Department::create(['name' => $request->validated('name')]));
+            DB::transaction(fn () => Department::create($this->attributes($request)));
         } catch (UniqueConstraintViolationException) {
             return back()->withErrors(['name' => 'A department with this name already exists.']);
         }
@@ -102,7 +118,7 @@ class DepartmentController extends Controller
     public function update(DepartmentRequest $request, Department $department): RedirectResponse
     {
         try {
-            DB::transaction(fn () => $department->update(['name' => $request->validated('name')]));
+            DB::transaction(fn () => $department->update($this->attributes($request)));
         } catch (UniqueConstraintViolationException) {
             return back()->withErrors(['name' => 'A department with this name already exists.']);
         }
@@ -130,6 +146,23 @@ class DepartmentController extends Controller
         }
 
         return back()->with('success', 'Department deleted.');
+    }
+
+    /**
+     * The name, and the parent when the request names one (absent: unchanged on update, top level on create).
+     *
+     * @return array{name: string, parent_id?: int|null}
+     */
+    private function attributes(DepartmentRequest $request): array
+    {
+        $data = $request->validated();
+        $attributes = ['name' => $data['name']];
+
+        if (array_key_exists('parent_id', $data)) {
+            $attributes['parent_id'] = $data['parent_id'] === null ? null : (int) $data['parent_id'];
+        }
+
+        return $attributes;
     }
 
     /** Case-insensitive "contains" on both SQLite and MariaDB; wildcards in the term are literal. */

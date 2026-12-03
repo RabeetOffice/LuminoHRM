@@ -107,7 +107,7 @@ class ImportEmployees
         }
 
         // Locks the existing codes for the rest of the transaction.
-        $next = (int) substr(EmployeeCode::next(), 3);
+        $next = (int) EmployeeCode::number(EmployeeCode::next());
         $codes = [];
 
         foreach ($rows as $row) {
@@ -117,11 +117,11 @@ class ImportEmployees
                 continue;
             }
 
-            while (isset($taken[sprintf('LD-%04d', $next)])) {
+            while (isset($taken[EmployeeCode::format($next)])) {
                 $next++;
             }
 
-            $codes[$row['line']] = sprintf('LD-%04d', $next);
+            $codes[$row['line']] = EmployeeCode::format($next);
             $taken[$codes[$row['line']]] = true;
         }
 

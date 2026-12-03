@@ -36,6 +36,9 @@ namespace App\Support\Attendance;
  *                         else null. The worked half must reach halfDayHours: present when it does, absent when it does
  *                         not (fewer minutes, a single punch, or no punches once closed); never late, never early. Ignored
  *                         on a holiday or weekly off and when onLeave is true
+ *   fullShiftNotLate      settings('attendance.full_shift_not_late'): on a closed day that would be late, worked minutes
+ *                         (first kept punch to last) of at least the shift's length (end - start) make it present with
+ *                         0 late minutes. Open days, half days and half-leave days are unaffected
  */
 final readonly class DayInput
 {
@@ -61,5 +64,6 @@ final readonly class DayInput
         public bool $closePairRule = true,
         public ?string $singleRole = null,
         public ?string $leaveHalf = null,
+        public bool $fullShiftNotLate = false,
     ) {}
 }

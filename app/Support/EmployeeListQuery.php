@@ -15,7 +15,8 @@ use Illuminate\Http\Request;
  * rows the list shows (all pages of them).
  *
  * Query parameters: search (100 chars, trimmed), department_id, designation_id (digits only and must exist; a
- * designation must belong to the chosen department; otherwise ignored, never an error), status (one of
+ * designation must belong to the chosen department or one of its sub-departments; otherwise ignored, never an error;
+ * a department includes its sub-departments), status (one of
  * hrm.employees.statuses, else ignored). Rows always go through EmployeeAccess::scope.
  */
 final class EmployeeListQuery
@@ -31,11 +32,11 @@ final class EmployeeListQuery
     public static function fromRequest(Request $request, User $viewer): self
     {
         $departmentId = self::existingId($request, 'department_id', Department::query());
-        // With a department chosen, only that department's designations count.
+        // With a department chosen, only the designations of that department (and its sub-departments) count.
         $designationId = self::existingId(
             $request,
             'designation_id',
-            Designation::query()->when($departmentId !== null, fn (Builder $q) => $q->where('department_id', $departmentId)),
+            Designation::query()->when($departmentId !== null, fn (Builder $q) => $q->whereIn('department_id', Department::withChildrenIds($departmentId))),
         );
 
         return new self(
@@ -56,7 +57,7 @@ final class EmployeeListQuery
     {
         return $this->access->scope(Employee::query())
             ->search($this->search)
-            ->when($this->departmentId !== null, fn (Builder $q) => $q->where('department_id', $this->departmentId))
+            ->when($this->departmentId !== null, fn (Builder $q) => $q->whereIn('department_id', Department::withChildrenIds($this->departmentId)))
             ->when($this->designationId !== null, fn (Builder $q) => $q->where('designation_id', $this->designationId));
     }
 

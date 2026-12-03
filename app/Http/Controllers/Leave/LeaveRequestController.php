@@ -113,13 +113,11 @@ class LeaveRequestController extends Controller
                 ->map(fn (LeaveType $t) => ['id' => $t->id, 'name' => $t->name, 'colour' => $t->colour, 'is_paid' => (bool) $t->is_paid, 'is_active' => (bool) $t->is_active])
                 ->all(),
             // A Manager (leave.approve-team) gets only the departments of the people they see, as on Balances.
-            'departments' => Department::query()
+            'departments' => Department::options(Department::query()
                 ->when(! $user->can('leave.approve-all'), fn (Builder $q) => $q->whereIn(
                     'id',
                     (new EmployeeAccess($user))->scope(Employee::query())->whereNotNull('department_id')->select('department_id'),
-                ))
-                ->orderBy('name')->orderBy('id')->get(['id', 'name'])
-                ->map(fn (Department $d) => ['id' => $d->id, 'name' => $d->name])->all(),
+                ))),
             'today' => $this->clock->attendanceToday(),
             'can' => ['apply_on_behalf' => $canApplyOnBehalf],
             // For "Apply on behalf": the people whose leave this user may administer, and the dialog's window.
@@ -336,7 +334,7 @@ class LeaveRequestController extends Controller
         return $query
             ->when($f['status'] !== '', fn (Builder $q) => $q->where('status', $f['status']))
             ->when($f['type'] !== null, fn (Builder $q) => $q->where('leave_type_id', $f['type']))
-            ->when($f['department'] !== null, fn (Builder $q) => $q->whereIn('employee_id', Employee::query()->select('id')->where('department_id', $f['department'])))
+            ->when($f['department'] !== null, fn (Builder $q) => $q->whereIn('employee_id', Employee::query()->select('id')->whereIn('department_id', Department::withChildrenIds($f['department']))))
             // Requests overlapping the range ("<" the next day: SQLite may hold a date as "Y-m-d 00:00:00").
             ->when($f['from'] !== '', fn (Builder $q) => $q->where('to_date', '>=', $f['from']))
             ->when($f['to'] !== '', fn (Builder $q) => $q->where('from_date', '<', (new DateTimeImmutable($f['to']))->modify('+1 day')->format('Y-m-d')))

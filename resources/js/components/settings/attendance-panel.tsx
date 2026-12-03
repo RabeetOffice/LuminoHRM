@@ -135,8 +135,8 @@ export function AttendancePanel({ values }: { values: AttendanceValues }) {
 
             <SettingsCard
                 title="Late rule"
-                description="How lateness turns into deductions."
-                {...card(['late_rule_count'])}
+                description="When a day counts as late, and how lates turn into deductions."
+                {...card(['late_rule_count', 'full_shift_not_late'])}
             >
                 <div className="grid gap-5 sm:grid-cols-2">
                     <NumberField
@@ -151,6 +151,14 @@ export function AttendancePanel({ values }: { values: AttendanceValues }) {
                         onChange={(v) => setData('late_rule_count', v)}
                     />
                 </div>
+                <CheckField
+                    id="att-full-shift"
+                    label="Not late when the full shift is worked"
+                    hint="Someone who clocks in late but still works the whole shift length (for example 9 hours on a 9-hour shift) is marked present, not late, once the day is over."
+                    checked={data.full_shift_not_late}
+                    error={errors.full_shift_not_late}
+                    onChange={(v) => setData('full_shift_not_late', v)}
+                />
             </SettingsCard>
 
             <SettingsCard

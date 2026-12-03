@@ -35,7 +35,10 @@ use InvalidArgumentException;
  * Arithmetic is on whole minutes, rounded down from the seconds the machine records:
  *   - late       when the WHOLE minutes from shift start to clock-in are more than the grace, so 09:15:59 is on time
  *                with a 09:00 start and 15 minutes grace and 09:16:00 is late; late minutes are counted from the shift
- *                start (16 for 09:16), 0 when not late, and 0 on a half day;
+ *                start (16 for 09:16), 0 when not late, and 0 on a half day. With fullShiftNotLate, a closed day
+ *                with two or more kept punches whose worked minutes reach the shift's length (end - start) is not
+ *                late either (present, 0 late minutes): the time was made up. Open days stay late until they close;
+ *                early and overtime minutes are computed as usual;
  *   - early      whole minutes from clock-out to shift end, 0 when clock-out is at or after the end; closed days only;
  *   - worked     whole minutes from clock-in to clock-out, 0 with one punch (computed across midnight when the
  *                clock-out is after it);
@@ -211,6 +214,13 @@ final class DayCalculator
         }
 
         $halfDay = $in->closed && $last !== null && $worked < $in->halfDayHours * 60;
+
+        // Full shift worked (company setting): a closed day clocked in late is not late when the minutes worked reach
+        // the shift's whole length. Open days stay late from the first punch until the day closes.
+        if ($in->fullShiftNotLate && $in->closed && $last !== null && $late > 0
+            && $worked >= $this->minutes($start, $end)) {
+            $late = 0;
+        }
 
         return new DayResult(
             status: match (true) {

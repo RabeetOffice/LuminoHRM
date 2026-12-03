@@ -32,7 +32,7 @@ final class OpeningLoansTemplateExport implements Export, WithMultipleSheets
             OpeningTaxTemplateExport::templateSheet('Opening Loans', array_keys(OpeningLoansImport::columns()), [1, 2, 6, 7]),
             OpeningTaxTemplateExport::helpSheet([
                 ['Column', 'Required', 'Format'],
-                ['Employee Code', 'Required', 'The code of an existing employee, for example LD-0001.'],
+                ['Employee Code', 'Required', 'The code of an existing employee, for example LUM-001.'],
                 ['Type', 'Required', 'Loan or Advance.'],
                 ['Original Amount', 'Required', 'Whole rupees above 0: the amount paid out to the person.'],
                 ['Repaid Before Go-Live', 'Optional', 'Whole rupees, 0 or more and less than the Original Amount: what was recovered before this app. Blank = 0.'],
@@ -45,7 +45,7 @@ final class OpeningLoansTemplateExport implements Export, WithMultipleSheets
                 ['A row with the same person, type, original amount and first month as a stored active loan updates that loan instead of adding another, so importing the same file again changes nothing.'],
                 ['Nothing is saved until every row is ready.'],
                 [],
-                ['Example', '', "LD-0001 | Loan | 50000 | 38000 | 5000 | {$example} | Car repair"],
+                ['Example', '', "LUM-001 | Loan | 50000 | 38000 | 5000 | {$example} | Car repair"],
             ]),
         ];
     }

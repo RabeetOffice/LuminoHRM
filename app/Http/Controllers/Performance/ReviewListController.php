@@ -116,7 +116,7 @@ class ReviewListController extends Controller
         $base = ReviewAccess::scope(Review::query(), $user)->where('reviews.employee_id', '!=', $me);
 
         $query = (clone $base)
-            ->with(['employee:id,employee_code,first_name,last_name,department_id', 'employee.department:id,name', 'cycle:id,name,status', 'reviewer:id,first_name,last_name'])
+            ->with(['employee:id,employee_code,first_name,last_name,department_id', 'employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'cycle:id,name,status', 'reviewer:id,first_name,last_name'])
             ->when($cycleId !== null, fn (Builder $q) => $q->where('reviews.review_cycle_id', $cycleId))
             ->when($state !== '', fn (Builder $q) => $q->where('reviews.status', $state))
             ->when($search !== '', fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->search($search)))
@@ -167,7 +167,7 @@ class ReviewListController extends Controller
                 'id' => $review->employee->id,
                 'code' => $review->employee->employee_code,
                 'name' => $review->employee->full_name,
-                'department' => $review->employee->department?->name,
+                'department' => $review->employee->department?->label(),
             ],
             'cycle' => $review->cycle->name,
             'state' => $review->status,

@@ -30,6 +30,8 @@ export type AttendanceValues = {
     grace_minutes: number;
     weekly_offs: string[];
     late_rule_count: number;
+    /** A late clock-in is not late on a closed day when the shift's full length was worked. */
+    full_shift_not_late: boolean;
     half_day_hours: number;
     overtime_enabled: boolean;
     overtime_min_minutes: number;

@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { CornerDownRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import DepartmentController from '@/actions/App/Http/Controllers/DepartmentController';
 import DesignationController from '@/actions/App/Http/Controllers/DesignationController';
@@ -13,7 +13,10 @@ import { PageHeader } from '@/components/hrm/page-header';
 import { StatusTabs } from '@/components/hrm/status-tabs';
 import { statusPanelId, statusTabId } from '@/lib/tabs';
 import { DepartmentDialog } from '@/components/organization/department-dialog';
-import type { DepartmentRow } from '@/components/organization/department-dialog';
+import type {
+    DepartmentRow,
+    ParentOption,
+} from '@/components/organization/department-dialog';
 import { DesignationDialog } from '@/components/organization/designation-dialog';
 import type {
     DepartmentOption,
@@ -38,6 +41,7 @@ type Props = {
     designations: DataTablePagination & { data: DesignationRow[] };
     counts: { departments: number; designations: number };
     departmentOptions: DepartmentOption[];
+    parentOptions: ParentOption[];
     filters: {
         tab: Tab;
         search: string;
@@ -73,6 +77,7 @@ export default function Organization({
     designations,
     counts,
     departmentOptions,
+    parentOptions,
     filters,
 }: Props) {
     const { url } = usePage();
@@ -178,7 +183,20 @@ export default function Organization({
             key: 'name',
             header: 'Name',
             className: 'font-medium',
-            cell: (row) => row.name,
+            // A sub-department sits indented under its parent.
+            cell: (row) =>
+                row.parent_id === null ? (
+                    row.name
+                ) : (
+                    <span className="flex items-center gap-1.5 pl-4">
+                        <CornerDownRight
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <span className="sr-only">{row.parent_name} › </span>
+                        {row.name}
+                    </span>
+                ),
         },
         {
             key: 'designations',
@@ -372,6 +390,7 @@ export default function Organization({
                 <DepartmentDialog
                     key={editing.row?.id ?? 'new'}
                     department={editing.row}
+                    parents={parentOptions}
                     onClose={() => setEditing(null)}
                 />
             )}

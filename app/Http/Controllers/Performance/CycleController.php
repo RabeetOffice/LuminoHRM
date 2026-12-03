@@ -69,9 +69,9 @@ class CycleController extends Controller
 
         $query = Review::query()
             ->where('reviews.review_cycle_id', $cycle->id)
-            ->with(['employee:id,employee_code,first_name,last_name,department_id', 'employee.department:id,name', 'reviewer:id,first_name,last_name'])
+            ->with(['employee:id,employee_code,first_name,last_name,department_id', 'employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'reviewer:id,first_name,last_name'])
             ->when($state !== '', fn (Builder $q) => $q->where('reviews.status', $state))
-            ->when($department !== null, fn (Builder $q) => $q->whereIn('reviews.employee_id', Employee::query()->select('id')->where('department_id', $department)))
+            ->when($department !== null, fn (Builder $q) => $q->whereIn('reviews.employee_id', Employee::query()->select('id')->whereIn('department_id', Department::withChildrenIds($department))))
             ->when($reviewerFilter === 'hr', fn (Builder $q) => $q->whereNull('reviews.reviewer_id'))
             ->when(is_int($reviewerFilter), fn (Builder $q) => $q->where('reviews.reviewer_id', $reviewerFilter))
             ->when($onlyOverdue, fn (Builder $q) => $overdue ? $q->whereIn('reviews.status', self::UNFINISHED) : $q->whereRaw('1 = 0'))
@@ -207,7 +207,7 @@ class CycleController extends Controller
                 'code' => $review->employee->employee_code,
                 'name' => $review->employee->full_name,
             ],
-            'department' => $review->employee->department?->name,
+            'department' => $review->employee->department?->label(),
             'reviewer' => $review->reviewer_id === null ? 'HR' : $review->reviewer->full_name,
             'reviewer_id' => $review->reviewer_id,
             'reviewer_problem' => $review->reviewer_id !== null
@@ -242,12 +242,8 @@ class CycleController extends Controller
     /** @return array<int, array{id: int, name: string}> */
     private function departments(ReviewCycle $cycle): array
     {
-        return Department::query()
-            ->whereIn('id', Employee::query()->select('department_id')->whereIn('id', Review::query()->select('employee_id')->where('review_cycle_id', $cycle->id)))
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Department $d) => ['id' => $d->id, 'name' => $d->name])
-            ->values()->all();
+        return Department::options(Department::query()
+            ->whereIn('id', Employee::query()->select('department_id')->whereIn('id', Review::query()->select('employee_id')->where('review_cycle_id', $cycle->id))));
     }
 
     /**
@@ -289,7 +285,7 @@ class CycleController extends Controller
     {
         $found = ReviewEligibility::forPeriod($cycle->period_end->format('Y-m-d'), $cycle->id);
         // One query for both lists: the models are shared, so each list sees the loaded department.
-        EloquentCollection::make($found['eligible']->concat($found['no_kpis'])->all())->load('department:id,name');
+        EloquentCollection::make($found['eligible']->concat($found['no_kpis'])->all())->load('department:id,name,parent_id', 'department.parent:id,name');
 
         $people = $found['eligible']->map(fn (Employee $e) => [$e, true])
             ->concat($found['no_kpis']->map(fn (Employee $e) => [$e, false]));
@@ -300,7 +296,7 @@ class CycleController extends Controller
                 'id' => $pair[0]->id,
                 'code' => $pair[0]->employee_code,
                 'name' => $pair[0]->full_name,
-                'department' => $pair[0]->department?->name,
+                'department' => $pair[0]->department?->label(),
                 'reason' => $pair[1] ? 'Can be added' : 'No KPIs',
                 'addable' => $pair[1],
             ])->values()->all(),

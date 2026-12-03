@@ -354,3 +354,52 @@ it('decides a lone punch on a half-leave day by the midpoint of the worked half'
 it('rejects an unknown leave half', function () {
     (new DayCalculator)->calculate(dcInput([], ['leaveHalf' => 'full']));
 })->throws(InvalidArgumentException::class);
+
+/*
+| Full shift worked (settings('attendance.full_shift_not_late'), DayInput::fullShiftNotLate): on a closed day, a late
+| clock-in is not late when the worked minutes reach the shift's length (09:00-18:00 = 540 minutes). Open days, half
+| days and half-leave days are unchanged; early and overtime minutes are computed as usual.
+| Rows: status, in, out, worked, late, early, overtime, attention.
+*/
+
+it('treats a late clock-in with the full shift worked as present when the setting is on', function (array $punches, array $overrides, array $expected) {
+    $result = (new DayCalculator)->calculate(dcInput($punches, ['fullShiftNotLate' => true, ...$overrides]));
+
+    expect($result)->not->toBeNull()
+        ->and(dcRow($result))->toBe($expected);
+})->with([
+    'late, full shift worked: present, 0 late, overtime as usual' => [['09:30', '18:40'], [], ['present', '09:30:00', '18:40:00', 550, 0, 0, 40, false]],
+    'late, exactly the shift length: present' => [['09:30', '18:30'], [], ['present', '09:30:00', '18:30:00', 540, 0, 0, 30, false]],
+    'late, one minute short of the shift length: late' => [['09:30', '18:29'], [], ['late', '09:30:00', '18:29:00', 539, 30, 0, 0, false]],
+    'late, short and leaves early: late, early kept' => [['09:30', '17:00'], [], ['late', '09:30:00', '17:00:00', 450, 30, 60, 0, false]],
+    'the seconds are dropped: 539 whole minutes is short' => [['09:30:30', '18:30:00'], [], ['late', '09:30:30', '18:30:00', 539, 30, 0, 30, false]],
+    'uses the shift length, not 9 hours: 8-hour shift' => [['09:30', '17:30'], ['shiftEnd' => '17:00'], ['present', '09:30:00', '17:30:00', 480, 0, 0, 30, false]],
+    'uses the shift length: 8-hour shift, 479 minutes is late' => [['09:30', '17:29'], ['shiftEnd' => '17:00'], ['late', '09:30:00', '17:29:00', 479, 30, 0, 0, false]],
+    'open day: still late from the first punch' => [['09:30', '18:40'], ['closed' => false], ['late', '09:30:00', '18:40:00', 550, 30, 0, 40, false]],
+    'single punch, closed: still late and flagged' => [['09:30'], [], ['late', '09:30:00', null, 0, 30, 0, 0, true]],
+    'close pair (two punches under an hour) stays a late single punch' => [['09:30', '10:00'], [], ['late', '09:30:00', null, 0, 30, 0, 0, true]],
+    'half day unchanged' => [['11:00', '14:00'], [], ['half_day', '11:00:00', '14:00:00', 180, 0, 240, 0, false]],
+    'exactly the half-day threshold, late: still late' => [['09:30', '13:30'], [], ['late', '09:30:00', '13:30:00', 240, 30, 270, 0, false]],
+    'on time stays present' => [['09:00', '18:00'], [], ['present', '09:00:00', '18:00:00', 540, 0, 0, 0, false]],
+    'weekend unchanged' => [['09:30', '18:40'], ['date' => DC_SATURDAY], ['weekend', '09:30:00', '18:40:00', 550, 0, 0, 550, false]],
+    'late shift worked across midnight: present' => [
+        ['2026-11-24 15:30:00', '2026-11-25 00:30:00'], ['shiftStart' => '15:00', 'shiftEnd' => '23:00'],
+        ['present', '15:30:00', '00:30:00', 540, 0, 0, 90, false],
+    ],
+    'late shift across midnight, short of the shift length: late' => [
+        ['2026-11-24 15:00:00', '2026-11-25 00:15:00'], ['shiftStart' => '14:00', 'shiftEnd' => '23:30'],
+        ['late', '15:00:00', '00:15:00', 555, 60, 0, 45, false],
+    ],
+]);
+
+it('keeps a late clock-in late when the full-shift setting is off', function () {
+    $result = (new DayCalculator)->calculate(dcInput(['09:30', '18:40'], ['fullShiftNotLate' => false]));
+
+    expect(dcRow($result))->toBe(['late', '09:30:00', '18:40:00', 550, 30, 0, 40, false]);
+});
+
+it('never makes a half-leave day late or changes it with the full-shift setting', function () {
+    $result = (new DayCalculator)->calculate(dcInput(['13:45', '18:00'], ['fullShiftNotLate' => true, 'leaveHalf' => 'am']));
+
+    expect([...dcRow($result), $result->leaveHalf])->toBe(['present', '13:45:00', '18:00:00', 255, 0, 0, 0, false, 'am']);
+});

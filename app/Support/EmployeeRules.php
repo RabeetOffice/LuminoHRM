@@ -143,7 +143,7 @@ final class EmployeeRules
             'cnic.regex' => 'The CNIC must have exactly 13 digits (dashes are fine).',
             'cnic.unique' => 'An employee with this CNIC already exists.',
             'device_user_id.unique' => 'This machine user ID is already used by another employee.',
-            'employee_code.regex' => 'The code must look like LD-0001.',
+            'employee_code.regex' => 'The code must look like LUM-045.',
             'employee_code.unique' => 'This employee code is already taken.',
             'dob.before' => 'The date of birth must be in the past.',
             'probation_end_date.after' => 'The probation end date must be after the joining date.',

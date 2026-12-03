@@ -74,7 +74,7 @@ class BalanceController extends Controller
         $administers = $user->can('leave.approve-all');
 
         $paginator = $this->people($user, $year, $search, $departmentId)
-            ->with('department:id,name')
+            ->with('department:id,name,parent_id', 'department.parent:id,name')
             ->paginate($this->perPage($request), ['*'], 'page', ListQuery::page($request, 'page'));
 
         if ($redirect = ListQuery::clampRedirect($request, ['page' => $paginator])) {
@@ -128,7 +128,7 @@ class BalanceController extends Controller
                         'name' => $e->full_name,
                         'first_name' => $e->first_name,
                         'code' => $e->employee_code,
-                        'department' => $e->department?->name,
+                        'department' => $e->department?->label(),
                         'cells' => (object) $cells,
                     ];
                 })->values()->all(),
@@ -143,12 +143,11 @@ class BalanceController extends Controller
                 'search' => $search,
                 'department' => $departmentId,
             ],
-            'departments' => Department::query()
+            'departments' => Department::options(Department::query()
                 ->when(! $user->can('employees.view-all'), fn (Builder $q) => $q->whereIn(
                     'id',
                     (new EmployeeAccess($user))->scope(Employee::query())->whereNotNull('department_id')->select('department_id'),
-                ))
-                ->orderBy('name')->orderBy('id')->get(['id', 'name'])->all(),
+                ))),
             'can' => [
                 'edit' => $administers,
                 'export' => $administers,
@@ -202,7 +201,7 @@ class BalanceController extends Controller
         $search = ListQuery::stringParam($request, 'search');
         $departmentId = $this->departmentId($request);
 
-        $people = $this->people($user, $year, $search, $departmentId)->with('department:id,name')->get();
+        $people = $this->people($user, $year, $search, $departmentId)->with('department:id,name,parent_id', 'department.parent:id,name')->get();
         $types = LeaveType::query()->active()->where('is_paid', true)->orderBy('sort_order')->orderBy('id')->get();
 
         $lines = [];
@@ -234,7 +233,7 @@ class BalanceController extends Controller
     {
         return (new EmployeeAccess($user))->scope(Employee::query())
             ->search($search)
-            ->when($departmentId !== null, fn (Builder $q) => $q->where('department_id', $departmentId))
+            ->when($departmentId !== null, fn (Builder $q) => $q->whereIn('department_id', Department::withChildrenIds($departmentId)))
             ->where('joining_date', '<=', sprintf('%04d-12-31', $year))
             ->where(fn (Builder $q) => $q->whereNull('last_working_day')->orWhere('last_working_day', '>=', sprintf('%04d-01-01', $year)))
             // A leaver with no last working day recorded: only in a year where they have a balance row.

@@ -69,7 +69,7 @@ final class LeaveOpeningTemplateExport implements Export, WithMultipleSheets
 
                     return [
                         ['Column', 'Required', 'Format'],
-                        ['Employee Code', 'Required', 'The code of an existing employee, for example LD-0001.'],
+                        ['Employee Code', 'Required', 'The code of an existing employee, for example LUM-001.'],
                         ['Leave Type', 'Required', 'The name of an active paid leave type: '.($this->types === [] ? '(none yet)' : implode(', ', $this->types)).'.'],
                         ['Year', 'Required', "{$this->current} or {$previous}."],
                         ['Days Used', 'Required', 'Days of that leave the person used in that year before this app, 0 to 365, whole or half days (e.g. 3.5).'],
@@ -79,7 +79,7 @@ final class LeaveOpeningTemplateExport implements Export, WithMultipleSheets
                         ['Days Used replaces the stored figure (it is not added): importing the same file again changes nothing.'],
                         ['Nothing is saved until every row is ready. A row that leaves someone overdrawn is shown as a warning and saved.'],
                         [],
-                        ['Example', '', "LD-0001 | Annual | {$this->current} | 3.5"],
+                        ['Example', '', "LUM-001 | Annual | {$this->current} | 3.5"],
                     ];
                 }
 

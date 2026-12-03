@@ -230,6 +230,9 @@ return [
             'grace_minutes' => 15,
             'weekly_offs' => ['saturday', 'sunday'],
             'late_rule_count' => 3,
+            // A closed day clocked in late is still present (0 late minutes) when the person worked the shift's full
+            // length (clock-in to clock-out at least shift end - shift start). DayInput::fullShiftNotLate.
+            'full_shift_not_late' => true,
             'half_day_hours' => 4,
             'overtime_enabled' => false,
             'overtime_min_minutes' => 30,

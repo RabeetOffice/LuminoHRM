@@ -50,7 +50,7 @@ class MyResignationController extends Controller
         $routing = new ExitRouting;
         $all = Resignation::query()
             ->where('employee_id', $employee->id)
-            ->with(['employee.department:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name'])
+            ->with(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name'])
             ->orderByDesc('id')
             ->get();
         $routing->prime($all);

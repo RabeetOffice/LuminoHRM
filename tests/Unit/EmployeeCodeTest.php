@@ -16,32 +16,47 @@ function employeeWithCode(string $code): Employee
     return Employee::factory()->create(['employee_code' => $code]);
 }
 
-it('starts at LD-0001 on an empty table', function () {
-    expect(EmployeeCode::next())->toBe('LD-0001');
+it('starts at LUM-001 on an empty table', function () {
+    expect(EmployeeCode::next())->toBe('LUM-001');
 });
 
 it('continues after the highest numeric suffix', function () {
-    employeeWithCode('LD-0009');
-    expect(EmployeeCode::next())->toBe('LD-0010');
+    employeeWithCode('LUM-009');
+    expect(EmployeeCode::next())->toBe('LUM-010');
 
-    employeeWithCode('LD-0002');
-    expect(EmployeeCode::next())->toBe('LD-0010');
+    employeeWithCode('LUM-002');
+    expect(EmployeeCode::next())->toBe('LUM-010');
 });
 
-it('grows past 9999 without padding', function () {
-    employeeWithCode('LD-9999');
-    expect(EmployeeCode::next())->toBe('LD-10000');
+it('grows past 999 without padding', function () {
+    employeeWithCode('LUM-999');
+    expect(EmployeeCode::next())->toBe('LUM-1000');
 });
 
-it('ignores codes that are not LD- followed by digits', function () {
-    employeeWithCode('LD-0003');
+it('ignores codes that are not LUM- followed by digits, including the old LD- codes', function () {
+    employeeWithCode('LUM-003');
+    employeeWithCode('LD-0500');
     employeeWithCode('XX-0500');
-    employeeWithCode('LD-ABC');
-    employeeWithCode('LD-12X');
-    employeeWithCode('ld-0900');
+    employeeWithCode('LUM-ABC');
+    employeeWithCode('LUM-12X');
 
-    expect(EmployeeCode::next())->toBe('LD-0004');
+    expect(EmployeeCode::next())->toBe('LUM-004');
 });
+
+it('formats and reads LUM- numbers', function () {
+    expect(EmployeeCode::format(45))->toBe('LUM-045')
+        ->and(EmployeeCode::format(1000))->toBe('LUM-1000')
+        ->and(EmployeeCode::number('LUM-045'))->toBe(45)
+        ->and(EmployeeCode::number('lum-100'))->toBe(100)
+        ->and(EmployeeCode::number('LD-0045'))->toBeNull();
+});
+
+it('accepts LUM- codes and the old LD- codes, nothing else', function (string $code, bool $valid) {
+    expect(preg_match(EmployeeCode::PATTERN, $code) === 1)->toBe($valid);
+})->with([
+    ['LUM-045', true], ['LUM-1000', true], ['LD-0001', true],
+    ['LUM-45', false], ['LD-001', false], ['lum-045', false], ['EMP-001', false], ['LUM-04A', false],
+]);
 
 it('opens its own transaction when the caller has none', function () {
     $begun = 0;
@@ -88,7 +103,7 @@ it('hands the same code to a second caller that has not saved yet, and the uniqu
     }
 
     // Retrying after the conflict gives a fresh code.
-    expect(EmployeeCode::next())->not->toBe($first)->toBe('LD-0002');
+    expect(EmployeeCode::next())->not->toBe($first)->toBe('LUM-002');
 });
 
 it('does not treat another unique violation as a code conflict', function () {

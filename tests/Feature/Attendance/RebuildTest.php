@@ -62,6 +62,8 @@ function rbMark(Employee $e, string $date): void
 }
 
 it('writes the decided day for one employee-day', function () {
+    // Off here: 560 minutes worked would otherwise be a full shift, and this test checks the late rule itself.
+    Settings::set('attendance', ['full_shift_not_late' => false]);
     $e = rbEmployee();
     punch($e, '2026-11-23 09:20:00');
     punch($e, '2026-11-23 18:40:00');

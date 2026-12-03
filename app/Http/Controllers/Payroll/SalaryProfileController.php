@@ -55,7 +55,7 @@ class SalaryProfileController extends Controller
         $missing = $request->query('missing') === '1';
 
         $paginator = $this->people($user, $today, $search, $departmentId, $missing)
-            ->with('department:id,name')
+            ->with('department:id,name,parent_id', 'department.parent:id,name')
             ->paginate(self::PER_PAGE, ['id', 'employee_code', 'first_name', 'last_name', 'department_id'], 'page', ListQuery::page($request, 'page'));
 
         if ($redirect = ListQuery::clampRedirect($request, ['page' => $paginator])) {
@@ -80,7 +80,7 @@ class SalaryProfileController extends Controller
                         'id' => $e->id,
                         'code' => $e->employee_code,
                         'name' => $e->full_name,
-                        'department' => $e->department?->name,
+                        'department' => $e->department?->label(),
                         'salary' => $current === null ? null : [
                             'basic' => (int) $current->basic,
                             'gross' => $current->gross(),
@@ -102,7 +102,7 @@ class SalaryProfileController extends Controller
                 'department' => $departmentId,
                 'missing' => $missing,
             ],
-            'departments' => Department::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])->all(),
+            'departments' => Department::options(),
         ]);
     }
 
@@ -111,7 +111,7 @@ class SalaryProfileController extends Controller
         $user = $request->user();
         abort_unless((new EmployeeAccess($user))->canView($employee), 403);
 
-        $employee->loadMissing(['department:id,name', 'designation:id,name']);
+        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name']);
         $canEdit = PayrollAccess::mayEditSalary($user, $employee);
         $latestLocked = PayrollLock::latestLocked();
         $today = $this->clock->attendanceToday();
@@ -130,7 +130,7 @@ class SalaryProfileController extends Controller
                 'id' => $employee->id,
                 'code' => $employee->employee_code,
                 'name' => $employee->full_name,
-                'department' => $employee->department?->name,
+                'department' => $employee->department?->label(),
                 'designation' => $employee->designation?->name,
                 'joining_date' => $employee->joining_date->format('Y-m-d'),
                 'status' => $employee->status,
@@ -263,7 +263,7 @@ class SalaryProfileController extends Controller
     {
         return (new EmployeeAccess($user))->scope(Employee::query())
             ->search($search)
-            ->when($departmentId !== null, fn (Builder $q) => $q->where('department_id', $departmentId))
+            ->when($departmentId !== null, fn (Builder $q) => $q->whereIn('department_id', Department::withChildrenIds($departmentId)))
             ->where(fn (Builder $q) => $q->whereNull('last_working_day')->orWhere('last_working_day', '>=', $today))
             ->tap(fn (Builder $q) => Leavers::exceptWithoutLastDay($q))
             ->when($missing, fn (Builder $q) => $q->whereDoesntHave('salaryProfiles'))

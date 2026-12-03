@@ -38,7 +38,7 @@ final class OpeningTaxTemplateExport implements Export, WithMultipleSheets
             self::templateSheet('Opening Tax', array_keys(OpeningTaxImport::columns()), [1, 2]),
             self::helpSheet([
                 ['Column', 'Required', 'Format'],
-                ['Employee Code', 'Required', 'The code of an existing employee, for example LD-0001.'],
+                ['Employee Code', 'Required', 'The code of an existing employee, for example LUM-001.'],
                 ['Tax Year', 'Required', "{$currentLabel} or {$previousLabel}, written exactly like that."],
                 ['Taxable Income To Date', 'Required', 'Whole rupees, 0 or more: the taxable income paid in that tax year before this app.'],
                 ['Tax Deducted To Date', 'Required', 'Whole rupees, 0 or more: the income tax deducted in that tax year before this app.'],
@@ -48,7 +48,7 @@ final class OpeningTaxTemplateExport implements Export, WithMultipleSheets
                 ['The figures replace what is stored (they are not added): importing the same file again changes nothing.'],
                 ['Nothing is saved until every row is ready.'],
                 [],
-                ['Example', '', "LD-0001 | {$currentLabel} | 420000 | 21000"],
+                ['Example', '', "LUM-001 | {$currentLabel} | 420000 | 21000"],
             ]),
         ];
     }
