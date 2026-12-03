@@ -18,6 +18,7 @@ it('creates the tables and columns', function () {
         'gender', 'cnic', 'department_id', 'designation_id', 'manager_id', 'joining_date', 'probation_end_date',
         'employment_type', 'status', 'last_working_day', 'created_at', 'updated_at',
         'shift_id', 'attendance_exempt', // Phase 3
+        'portal_punch', // 2026-12-04
     ])
         ->and(Schema::getColumnListing('employee_contacts'))->toEqualCanonicalizing([
             'id', 'employee_id', 'address', 'emergency_name', 'emergency_phone', 'created_at', 'updated_at',

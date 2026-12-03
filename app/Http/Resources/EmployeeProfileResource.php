@@ -44,7 +44,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *   employment department, designation, manager {id|null, name}|null, joining_date, probation_end_date,
  *              employment_type, status, last_working_day, reports [{id, name, code, designation}],
  *              shift (the shift's name; the default shift's name when the employee has none) and shift_is_default,
- *              and for view-all viewers device_user_id, for employees.manage viewers role, login and attendance_exempt
+ *              and for view-all viewers device_user_id, for employees.manage viewers role, login, attendance_exempt and
+ *              portal_punch
  *   contact    address, emergency_name, emergency_phone
  *   banking    bank_name, account_title, account_number
  *   documents  items [{id, type, title, original_name, size_bytes, uploaded_at, expiry_date, download_url}]
@@ -353,6 +354,7 @@ class EmployeeProfileResource extends JsonResource
                 default => EmployeeListResource::LOGIN_DISABLED,
             };
             $data['attendance_exempt'] = (bool) $employee->attendance_exempt;
+            $data['portal_punch'] = (bool) $employee->portal_punch;
         }
 
         return $data;

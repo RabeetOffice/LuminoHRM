@@ -29,7 +29,10 @@ use Inertia\Response;
  * rebuild and the change audited in one place, with no login created, linked or renamed and no email sent.
  *
  * Filters are applied in SQL on indexed columns: punch_date (the attendance day), device_id, employee_id (null for
- * "Unknown IDs only") and device_user_id.
+ * "Unknown IDs only") and device_user_id, plus the source (config('hrm.attendance.punch_sources')).
+ *
+ * Portal punches (source "portal", PortalPunchController) have no device: they show as "Web portal" with the address
+ * they were made from, and never as an unknown machine user (they always name their employee).
  */
 class PunchController extends Controller
 {
@@ -55,11 +58,12 @@ class PunchController extends Controller
         $perPage = ListQuery::perPage($request);
 
         $query = DevicePunch::query()
-            ->select(['id', 'device_id', 'device_user_id', 'employee_id', 'punch_time', 'punch_date', 'verify_type', 'status_code', 'source'])
+            ->select(['id', 'device_id', 'device_user_id', 'employee_id', 'punch_time', 'punch_date', 'verify_type', 'status_code', 'source', 'ip_address'])
             ->with(['device:id,name', 'employee:id,first_name,last_name,employee_code'])
             ->when($filters['from'] !== '', fn (Builder $q) => $q->where('punch_date', '>=', $filters['from']))
             ->when($filters['to'] !== '', fn (Builder $q) => $q->where('punch_date', '<=', $filters['to']))
             ->when($filters['device'] !== null, fn (Builder $q) => $q->where('device_id', $filters['device']))
+            ->when($filters['source'] !== '', fn (Builder $q) => $q->where('source', $filters['source']))
             ->when($filters['unknown'], fn (Builder $q) => $q->whereNull('employee_id'))
             ->when(! $filters['unknown'] && $filters['employee'] !== null, fn (Builder $q) => $q->where('employee_id', $filters['employee']))
             ->when($filters['user'] !== '', fn (Builder $q) => $q->where('device_user_id', $filters['user']));
@@ -95,6 +99,7 @@ class PunchController extends Controller
             ],
             'filters' => [...$filters, 'per_page' => $perPage],
             'devices' => Device::query()->orderBy('name')->orderBy('id')->get(['id', 'name'])->all(),
+            'sources' => array_values((array) config('hrm.attendance.punch_sources')),
             'employees' => $access->scope(Employee::query())
                 ->orderBy('first_name')->orderBy('last_name')->orderBy('id')
                 ->get(['id', 'first_name', 'last_name', 'employee_code', 'device_user_id', 'status'])
@@ -247,7 +252,7 @@ class PunchController extends Controller
     /**
      * The filters as applied: dates are valid "Y-m-d" or '', ids are positive ints or null.
      *
-     * @return array{from: string, to: string, device: int|null, employee: int|null, unknown: bool, user: string}
+     * @return array{from: string, to: string, device: int|null, employee: int|null, unknown: bool, user: string, source: string}
      */
     private function filters(Request $request): array
     {
@@ -258,6 +263,8 @@ class PunchController extends Controller
             [$from, $to] = [$to, $from];
         }
 
+        $source = $request->query('source');
+
         return [
             'from' => $from,
             'to' => $to,
@@ -265,6 +272,7 @@ class PunchController extends Controller
             'employee' => $this->idParam($request, 'employee'),
             'unknown' => in_array($request->query('unknown'), ['1', 'true'], true),
             'user' => mb_substr(ListQuery::stringParam($request, 'user'), 0, 20),
+            'source' => is_string($source) && in_array($source, (array) config('hrm.attendance.punch_sources'), true) ? $source : '',
         ];
     }
 
@@ -308,7 +316,10 @@ class PunchController extends Controller
                 'name' => $punch->employee->full_name,
                 'code' => $punch->employee->employee_code,
             ],
-            'device' => $punch->device?->name,
+            // A portal punch comes from no machine (PortalPunchController).
+            'device' => $punch->source === 'portal' ? 'Web portal' : $punch->device?->name,
+            // Where a portal punch was made from; null for machine punches.
+            'ip_address' => $punch->ip_address,
             'verify' => $verify === null || $verify === '' ? null : (self::VERIFY_TYPES[$verify] ?? "Code {$verify}"),
             'source' => $punch->source,
         ];

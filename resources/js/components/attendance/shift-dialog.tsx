@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import ShiftController from '@/actions/App/Http/Controllers/Attendance/ShiftController';
-import { NumberField } from '@/components/settings/fields';
+import { CheckField, NumberField } from '@/components/settings/fields';
 import { Field, fieldAria } from '@/components/settings/settings-form';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -27,6 +27,8 @@ export type ShiftRow = {
     half_day_hours: number;
     /** Lowercase day names, Monday first. */
     weekly_offs: string[];
+    /** Start any time and work the shift's length: never late, no early leaving against the end. */
+    is_flexible: boolean;
     is_default: boolean;
     employees_count: number;
 };
@@ -55,6 +57,7 @@ export function ShiftDialog({ shift, weekdays, onClose }: Props) {
         grace_minutes: String(shift?.grace_minutes ?? 15),
         half_day_hours: String(shift?.half_day_hours ?? 4),
         weekly_offs: shift?.weekly_offs ?? ['saturday', 'sunday'],
+        is_flexible: shift?.is_flexible ?? false,
     });
     const { data, errors } = form;
 
@@ -191,6 +194,15 @@ export function ShiftDialog({ shift, weekdays, onClose }: Props) {
                             </div>
                         </Field>
                     </div>
+
+                    <CheckField
+                        id="shift-flexible"
+                        label="Flexible hours"
+                        hint="For people who work from home: they can start any time and must work the shift's length (end minus start). Never marked late or early; time short of the length is shown as short, time beyond it as overtime."
+                        checked={data.is_flexible}
+                        error={errors.is_flexible}
+                        onChange={(v) => form.setData('is_flexible', v)}
+                    />
 
                     <div
                         role="group"

@@ -30,6 +30,10 @@ use RuntimeException;
  *
  * Payroll lock: a day in a month whose payroll is approved or paid is never created or flagged here (one
  * PayrollLock::lockedMonths read per ingest / relink); its punches are still stored or relinked.
+ *
+ * Portal punches (storePortal, source "portal"): one punch a person made on the portal, stored and its day marked
+ * exactly like an ATTLOG line, so the same rebuild decides it. relink() never moves them: they belong to the person
+ * who made them, not to a machine user ID.
  */
 class PunchIngestor
 {
@@ -158,6 +162,32 @@ class PunchIngestor
     }
 
     /**
+     * Stores one portal punch for $employee at $time (naive "Y-m-d H:i:s", the company wall clock) from $ip and marks
+     * its attendance day for a rebuild (created as a pending row when there is none), as ingest() does for a machine
+     * punch. The caller has already checked that the person may punch and that the day is not in a frozen payroll
+     * month (PortalPunchController, under the employee row lock); a frozen day would get no row or flag here anyway.
+     * Returns the stored punch.
+     */
+    public function storePortal(Employee $employee, string $time, ?string $ip): DevicePunch
+    {
+        return DB::transaction(function () use ($employee, $time, $ip): DevicePunch {
+            $punch = DevicePunch::query()->create([
+                'device_id' => null,
+                'device_user_id' => DevicePunch::PORTAL_USER_PREFIX.$employee->id,
+                'employee_id' => $employee->id,
+                'punch_time' => $time,
+                'source' => 'portal',
+                'ip_address' => $ip !== null ? mb_substr($ip, 0, 45) : null,
+            ]);
+
+            $dates = self::withoutLocked([$punch->punch_date], self::lockedMonthsOf([$punch->punch_date], (int) $employee->id));
+            $this->markDays((int) $employee->id, $dates, true);
+
+            return $punch;
+        });
+    }
+
+    /**
      * After an employee's machine user ID was set, changed or cleared. History that is already closed is never
      * rewritten:
      *   - detach (the old ID): this employee's punches under the old ID, only on days whose attendance row is not closed
@@ -165,8 +195,8 @@ class PunchIngestor
      *   - attach (the new ID): punches under the new ID that are unlinked (employee_id null) and dated on or after the
      *     joining date. Punches linked to another employee are never taken. Nothing is attached to a leaver without a
      *     last working day (Leavers::withoutLastDay), as at ingestion.
-     * Only the days actually changed are flagged for a rebuild, and never a manual day. Call inside the saving
-     * transaction.
+     * Only the days actually changed are flagged for a rebuild, and never a manual day. Portal punches are never
+     * moved (they are the person's own, under no machine user ID). Call inside the saving transaction.
      */
     public function relink(Employee $employee, ?string $oldId): void
     {
@@ -191,6 +221,7 @@ class PunchIngestor
                 $detach = DevicePunch::query()
                     ->where('employee_id', $employeeId)
                     ->where('device_user_id', $oldId)
+                    ->where('source', '!=', 'portal')
                     ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('attendances')
                         ->where('attendances.employee_id', $employeeId)
                         ->whereColumn('attendances.date', 'device_punches.punch_date')
@@ -204,6 +235,7 @@ class PunchIngestor
                 $attach = DevicePunch::query()
                     ->whereNull('employee_id')
                     ->where('device_user_id', $newId)
+                    ->where('source', '!=', 'portal')
                     ->where('punch_date', '>=', $joined);
                 $attached = $this->dates($attach->clone());
                 $attach->update(['employee_id' => $employeeId]);

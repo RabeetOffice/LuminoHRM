@@ -7,6 +7,7 @@ use App\Support\Assets\DashboardAssets;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\DashboardAttendance;
 use App\Support\Attendance\MonthGrid;
+use App\Support\Attendance\PortalPunch;
 use App\Support\EmployeeAccess;
 use App\Support\EmployeeFiles;
 use App\Support\Exits\DashboardExits;
@@ -35,6 +36,8 @@ use Inertia\Response;
  *                  (App\Support\Attendance\DashboardAttendance: today's counts, today's late people, the last 30 closed
  *                  days). Nobody outside the scope is counted or named.
  *   myAttendance   for everyone else with an employee record: their own month so far (MonthGrid totals) and today.
+ *   portalPunch    {date, punches, next}  for a person allowed to clock in from the portal (PortalPunch::card): today's
+ *                  punch times and whether the button clocks in or out. Absent otherwise.
  *   attendanceDay  {date, calendar_date, differs, cutoff}  with either of the above: the attendance day the "today"
  *                  figures belong to. After midnight and before the day cutoff it is the previous calendar day
  *                  (differs = true), and the page labels the figures with it.
@@ -97,6 +100,12 @@ class DashboardController extends Controller
         } elseif ($user->employee_id !== null) {
             $props['attendanceDay'] = DashboardAttendance::day($clock);
             $props['myAttendance'] = $this->myAttendance($clock, (int) $user->employee_id);
+        }
+
+        $portal = PortalPunch::card($user->employee_id, $clock);
+
+        if ($portal !== null) {
+            $props['portalPunch'] = $portal;
         }
 
         if ($user->canAny(['leave.approve-all', 'leave.approve-team'])) {

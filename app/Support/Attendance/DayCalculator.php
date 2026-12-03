@@ -67,10 +67,25 @@ use InvalidArgumentException;
  *   - closed day: two or more kept punches (after the double-tap and close-pair rules) and worked minutes at least
  *     halfDayHours x 60 -> present; fewer minutes, or no punches -> absent; a single kept punch -> absent and needs
  *     attention.
+ *
+ * Flexible shift (isFlexible, for people who work from home: "start any time, work the shift's length"): the shift's
+ * start and end still give its length (end - start) and the midpoint that decides whether a lone punch is a clock-in or
+ * a clock-out, but the clock is never held against the person:
+ *   - never late (late minutes 0) and no early minutes against the shift end;
+ *   - closed day with two or more kept punches: worked minutes below half-day hours x 60 -> half_day, otherwise
+ *     present. Worked minutes more than FULL_SHIFT_LEEWAY_MINUTES short of the length are recorded as early minutes
+ *     (the shortfall: length - worked), so the day shows as short; within the leeway, 0;
+ *   - overtime: worked minutes beyond the length, kept only when at least overtimeMinMinutes (and more than 0);
+ *   - open day: present from the first punch; a single punch, the close pair, double taps, weekly offs, holidays,
+ *     leave and exemption work exactly as for a normal shift. On a half-leave day the worked half still needs the
+ *     half-day hours; its overtime is the worked minutes beyond half the length.
  */
 final class DayCalculator
 {
-    /** With fullShiftNotLate: how many minutes short of the shift's length still count as the full shift worked. */
+    /**
+     * With fullShiftNotLate: how many minutes short of the shift's length still count as the full shift worked. On a
+     * flexible shift: how many minutes short of the length are not recorded as early minutes.
+     */
     public const FULL_SHIFT_LEEWAY_MINUTES = 5;
 
     private const PUNCH_FORMAT = 'Y-m-d H:i:s';
@@ -172,7 +187,7 @@ final class DayCalculator
 
         // Half-day leave on a working day (a full leave day wins). The status describes the worked half.
         if ($half !== null) {
-            return $this->halfLeave($in, $half, $first, $last, $onePunch, $clockIn, $clockOut, $worked, $end);
+            return $this->halfLeave($in, $half, $first, $last, $onePunch, $clockIn, $clockOut, $worked, $end, $this->minutes($start, $end));
         }
 
         // Approved leave is known in advance, so it is recorded on an open day too.
@@ -200,6 +215,10 @@ final class DayCalculator
 
         if ($onlyOut) {
             return new DayResult('present', null, $clockOut, 0, 0, 0, 0, $in->closed);
+        }
+
+        if ($in->isFlexible) {
+            return $this->flexible($in, $last, $onePunch, $clockIn, $clockOut, $worked, $this->minutes($start, $end));
         }
 
         // Whole minutes only: the seconds of the clock-in are dropped before comparing with the grace.
@@ -257,6 +276,7 @@ final class DayCalculator
         ?string $clockOut,
         int $worked,
         DateTimeImmutable $end,
+        int $length,
     ): ?DayResult {
         if ($first === null && ! $in->closed) {
             return null;
@@ -268,7 +288,11 @@ final class DayCalculator
 
         $overtime = 0;
 
-        if ($first !== null && $last !== null) {
+        if ($first !== null && $last !== null && $in->isFlexible) {
+            // A flexible shift has no fixed end: overtime is the worked minutes beyond half its length (the half owed).
+            $after = max(0, $worked - intdiv($length, 2));
+            $overtime = $after > 0 && $after >= $in->overtimeMinMinutes ? $after : 0;
+        } elseif ($first !== null && $last !== null) {
             $overtimeFrom = $first > $end ? $first : $end;
             $after = $last > $overtimeFrom ? $this->minutes($overtimeFrom, $last) : 0;
             $overtime = $after >= $in->overtimeMinMinutes ? $after : 0;
@@ -287,6 +311,41 @@ final class DayCalculator
             overtimeMinutes: $overtime,
             needsAttention: $in->closed && $onePunch,
             leaveHalf: $half,
+        );
+    }
+
+    /**
+     * A working day on a flexible shift with a clock-in (see the class comment): never late, no early leaving against
+     * the shift end; a closed day is a half day below the half-day hours, present otherwise, with the shortfall from the
+     * shift's length (beyond the leeway) as early minutes and the minutes beyond the length as overtime.
+     */
+    private function flexible(
+        DayInput $in,
+        ?DateTimeImmutable $last,
+        bool $onePunch,
+        ?string $clockIn,
+        ?string $clockOut,
+        int $worked,
+        int $length,
+    ): DayResult {
+        if ($last === null) {
+            return new DayResult('present', $clockIn, $clockOut, 0, 0, 0, 0, $in->closed && $onePunch);
+        }
+
+        $beyond = $worked - $length;
+        $overtime = $beyond > 0 && $beyond >= $in->overtimeMinMinutes ? $beyond : 0;
+        $early = $in->closed && $worked < $length - self::FULL_SHIFT_LEEWAY_MINUTES ? $length - $worked : 0;
+        $halfDay = $in->closed && $worked < $in->halfDayHours * 60;
+
+        return new DayResult(
+            status: $halfDay ? 'half_day' : 'present',
+            clockIn: $clockIn,
+            clockOut: $clockOut,
+            workedMinutes: $worked,
+            lateMinutes: 0,
+            earlyMinutes: $early,
+            overtimeMinutes: $overtime,
+            needsAttention: false,
         );
     }
 

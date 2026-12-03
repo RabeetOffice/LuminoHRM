@@ -24,17 +24,24 @@ use LogicException;
  * It is kept as the plain "Y-m-d" string.
  *
  * employee_id is the employee whose device_user_id matched when the punch was stored (null for an unknown user).
+ *
+ * source "portal": a clock in / out made on the portal by the person themselves (PortalPunchController), for people
+ * who cannot use the machine. It has no device (device_id null: see the 2026_12_04_100100 migration for why there is no
+ * virtual device row), its device_user_id is PORTAL_USER_PREFIX + the employee id (never a machine PIN, so relinking a
+ * machine user ID never moves it), punch_time is the company wall clock when it was made and ip_address the address it
+ * came from. Machine punches have ip_address null.
  * Not audited: punches have device_logs and this table.
  *
  * @property int $id
- * @property int $device_id
+ * @property int|null $device_id null for a portal punch
  * @property string $device_user_id
  * @property int|null $employee_id
  * @property CarbonImmutable $punch_time
  * @property string $punch_date "Y-m-d"
  * @property string|null $verify_type
  * @property string|null $status_code
- * @property string $source device | import | manual
+ * @property string $source device | import | manual | portal
+ * @property string|null $ip_address the portal punch's request address; null for every other source
  * @property Carbon|null $created_at
  */
 class DevicePunch extends Model
@@ -44,7 +51,10 @@ class DevicePunch extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['device_id', 'device_user_id', 'employee_id', 'punch_time', 'verify_type', 'status_code', 'source'];
+    /** device_user_id of a portal punch: this + the employee id ("WEB-12"). Never a machine PIN. */
+    public const PORTAL_USER_PREFIX = 'WEB-';
+
+    protected $fillable = ['device_id', 'device_user_id', 'employee_id', 'punch_time', 'verify_type', 'status_code', 'source', 'ip_address'];
 
     protected $attributes = ['source' => 'device'];
 

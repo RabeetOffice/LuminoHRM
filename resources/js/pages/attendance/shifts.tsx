@@ -90,6 +90,9 @@ export default function Shifts({ shifts, weekdays }: Props) {
                         {shift.is_default && (
                             <StatusPill tone="green">Default</StatusPill>
                         )}
+                        {shift.is_flexible && (
+                            <StatusPill tone="grey">Flexible</StatusPill>
+                        )}
                     </div>
                     {/* The columns hidden below xl (a laptop with the sidebar open has about 650px), as one line under the name. */}
                     <p className="text-xs font-normal text-muted-foreground xl:hidden">

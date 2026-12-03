@@ -121,7 +121,7 @@ return [
     'attendance' => [
         'statuses' => ['present', 'late', 'half_day', 'absent', 'on_leave', 'holiday', 'weekend'],
         'correction_statuses' => ['pending', 'manager_approved', 'approved', 'rejected', 'cancelled'],
-        'punch_sources' => ['device', 'import', 'manual'],
+        'punch_sources' => ['device', 'import', 'manual', 'portal'],
         'command_statuses' => ['queued', 'sent', 'done', 'failed'],
         // Lowercase English day names, Monday first: the only values a shift's weekly_offs may hold.
         'weekdays' => ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],

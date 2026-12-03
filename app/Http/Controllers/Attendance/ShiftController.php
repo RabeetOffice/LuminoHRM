@@ -31,7 +31,7 @@ use Inertia\Response;
 class ShiftController extends Controller
 {
     /** The columns whose change alters how a day is worked out (the name does not). */
-    private const RULE_FIELDS = ['start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs'];
+    private const RULE_FIELDS = ['start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs', 'is_flexible'];
 
     public function index(): Response
     {
@@ -51,6 +51,7 @@ class ShiftController extends Controller
                 'grace_minutes' => $s->grace_minutes,
                 'half_day_hours' => (float) $s->half_day_hours,
                 'weekly_offs' => $s->weekly_offs,
+                'is_flexible' => $s->is_flexible,
                 'is_default' => $s->is_default,
                 // People with no shift of their own work the default shift.
                 'employees_count' => (int) $s->employees_count + ($s->is_default ? $withoutShift : 0),

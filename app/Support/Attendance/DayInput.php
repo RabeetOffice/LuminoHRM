@@ -39,6 +39,9 @@ namespace App\Support\Attendance;
  *   fullShiftNotLate      settings('attendance.full_shift_not_late'): on a closed day that would be late, worked minutes
  *                         (first kept punch to last) of at least the shift's length (end - start) make it present with
  *                         0 late minutes. Open days, half days and half-leave days are unaffected
+ *   isFlexible            the shift is flexible (shifts.is_flexible, snapshotted as shift_rules.is_flexible; a snapshot
+ *                         without the key is false): never late, no early leaving against the end; the shift's length
+ *                         (end - start) is what must be worked. See DayCalculator's class comment
  */
 final readonly class DayInput
 {
@@ -65,5 +68,6 @@ final readonly class DayInput
         public ?string $singleRole = null,
         public ?string $leaveHalf = null,
         public bool $fullShiftNotLate = false,
+        public bool $isFlexible = false,
     ) {}
 }

@@ -19,6 +19,10 @@ use Spatie\Activitylog\Support\LogOptions;
  * A working pattern: start and end ("H:i", same day; no shifts across midnight in Phase 3), grace minutes, the
  * half-day threshold in hours and the weekly off days (lowercase English day names).
  *
+ * is_flexible: a flexible shift ("start any time, work the shift's length", for people who work from home). Start and
+ * end still give the length to work (end - start) and the midpoint for a lone punch, but the day is never late and has
+ * no early leaving against the end (App\Support\Attendance\DayCalculator).
+ *
  * Exactly one shift is the default; an employee with no shift_id works the default shift (Shift::forEmployee()).
  * Change the default only through Shift::makeDefault(): saving a second row with is_default = true throws, and so does
  * clearing the flag of the only default (there would be none left).
@@ -33,6 +37,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $grace_minutes
  * @property string $half_day_hours decimal string, e.g. "4.00"
  * @property list<string> $weekly_offs
+ * @property bool $is_flexible
  * @property bool $is_default
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -42,10 +47,11 @@ class Shift extends Model
     /** @use HasFactory<ShiftFactory> */
     use HasFactory, LogsActivity;
 
-    protected $fillable = ['name', 'start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs', 'is_default'];
+    protected $fillable = ['name', 'start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs', 'is_flexible', 'is_default'];
 
     protected $attributes = [
         'is_default' => false,
+        'is_flexible' => false,
         'grace_minutes' => 0,
         'weekly_offs' => '[]',
     ];
@@ -59,6 +65,7 @@ class Shift extends Model
             'grace_minutes' => 'integer',
             'half_day_hours' => 'decimal:2',
             'weekly_offs' => 'array',
+            'is_flexible' => 'boolean',
             'is_default' => 'boolean',
         ];
     }
@@ -67,7 +74,7 @@ class Shift extends Model
     {
         return LogOptions::defaults()
             ->useLogName('attendance')
-            ->logOnly(['name', 'start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs', 'is_default'])
+            ->logOnly(['name', 'start_time', 'end_time', 'grace_minutes', 'half_day_hours', 'weekly_offs', 'is_flexible', 'is_default'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $event) => "Shift {$event}");

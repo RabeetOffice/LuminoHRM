@@ -13,7 +13,7 @@ use Illuminate\Validation\Validator;
 /**
  * Add or edit a shift. Same-day shifts only (the end must be after the start); grace 0 to 120 minutes; half day 1 to
  * 12 hours and no longer than the shift; the start at least 2 hours after the attendance day cutoff; weekly offs a
- * subset of the lowercase day names. Which shift is the default is not set here
+ * subset of the lowercase day names; is_flexible a boolean (optional, false when left out). Which shift is the default is not set here
  * (ShiftController::makeDefault).
  */
 class ShiftRequest extends FormRequest
@@ -62,6 +62,7 @@ class ShiftRequest extends FormRequest
             'half_day_hours' => ['bail', 'required', 'numeric', 'decimal:0,2', 'between:1,12'],
             'weekly_offs' => ['present', 'array', 'max:7'],
             'weekly_offs.*' => ['bail', 'string', 'distinct', Rule::in(config('hrm.attendance.weekdays'))],
+            'is_flexible' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -123,13 +124,14 @@ class ShiftRequest extends FormRequest
             'grace_minutes' => 'grace period',
             'half_day_hours' => 'half-day hours',
             'weekly_offs' => 'weekly offs',
+            'is_flexible' => 'flexible hours',
         ];
     }
 
     /**
      * The values to store, in the shapes the model expects.
      *
-     * @return array{name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: string, weekly_offs: list<string>}
+     * @return array{name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: string, weekly_offs: list<string>, is_flexible: bool}
      */
     public function shiftAttributes(): array
     {
@@ -143,6 +145,7 @@ class ShiftRequest extends FormRequest
             'grace_minutes' => (int) $v['grace_minutes'],
             'half_day_hours' => number_format((float) $v['half_day_hours'], 2, '.', ''),
             'weekly_offs' => Shift::normaliseWeeklyOffs($v['weekly_offs']),
+            'is_flexible' => $this->boolean('is_flexible'),
         ];
     }
 }

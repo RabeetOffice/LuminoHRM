@@ -91,6 +91,8 @@ final class EmployeeRules
             // so an imported person gets the default shift and is not exempt). Null shift = the default shift.
             'shift_id' => ['bail', 'nullable', 'integer', 'exists:shifts,id'],
             'attendance_exempt' => ['sometimes', 'boolean'],
+            // May clock in / out from the portal (PortalPunchController). Absent means "leave as it is", as above.
+            'portal_punch' => ['sometimes', 'boolean'],
             'role' => ['nullable', 'string', Rule::in(config('hrm.roles'))],
             'address' => ['nullable', 'string', 'max:1000'],
             'emergency_name' => ['nullable', 'string', 'max:100'],
@@ -129,6 +131,7 @@ final class EmployeeRules
             'device_user_id' => 'machine user ID',
             'shift_id' => 'shift',
             'attendance_exempt' => 'attendance exempt',
+            'portal_punch' => 'clock in from the portal',
             'employee_code' => 'employee ID',
             'emergency_name' => 'emergency contact name',
             'emergency_phone' => 'emergency contact phone',

@@ -5,6 +5,8 @@ import type { FocusEvent, KeyboardEvent } from 'react';
 import { DayCell } from '@/components/attendance/day-cell';
 import { AttendanceLegend } from '@/components/attendance/legend';
 import { RequestCorrectionDialog } from '@/components/attendance/request-correction-dialog';
+import { PortalPunchCard } from '@/components/attendance/portal-punch-card';
+import type { PortalPunch } from '@/components/attendance/portal-punch-card';
 import { AttendanceStatusPill } from '@/components/attendance/status-symbol';
 import { PageHeader } from '@/components/hrm/page-header';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,8 @@ type Props = {
     today: string;
     /** Dates on which "Request correction" is offered. */
     correctable: string[];
+    /** Clock in / out from the portal; null unless the person may. */
+    portalPunch: PortalPunch | null;
 };
 
 /** The day the correction request is for, with its recorded times ("H:i"). */
@@ -66,6 +70,7 @@ export default function MyAttendance({
     totals,
     today,
     correctable,
+    portalPunch,
 }: Props) {
     const [correcting, setCorrecting] = useState<Correcting | null>(null);
     const [open, setOpen] = useState(false);
@@ -91,6 +96,7 @@ export default function MyAttendance({
                     <NotLinked />
                 ) : (
                     <>
+                        {portalPunch && <PortalPunchCard punch={portalPunch} />}
                         <MonthNav month={month} />
                         <Summary totals={totals} />
 

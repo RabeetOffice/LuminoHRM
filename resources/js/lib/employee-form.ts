@@ -34,6 +34,7 @@ const FIELD_TAB: Record<string, FormTabKey> = {
     device_user_id: 'employment',
     shift_id: 'employment',
     attendance_exempt: 'employment',
+    portal_punch: 'employment',
     role: 'employment',
     address: 'contact',
     emergency_name: 'contact',

@@ -21,7 +21,8 @@ use Illuminate\Support\Carbon;
  *
  * shift_rules: the rules the day was decided with (AttendanceRebuilder, ApplyManualCorrection): the shift's times and
  * rules, the settings in force (overtime_min_minutes, duplicate_punch_minutes, full_shift_not_late) and whether the
- * person was attendance_exempt. Rows written before those keys existed lack them; AttendanceRebuilder::rulesFor fills
+ * person was attendance_exempt, and is_flexible (the shift's flexible flag; a row without it was a normal shift). Rows
+ * written before those keys existed lack them; AttendanceRebuilder::rulesFor fills
  * them from the current values.
  *
  * status_overridden: a manual row whose STATUS was chosen by hand (an ApplyManualCorrection override). The status is
@@ -32,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property int $employee_id
  * @property CarbonImmutable $date
  * @property int|null $shift_id
- * @property array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes?: int, duplicate_punch_minutes?: int, attendance_exempt?: bool, full_shift_not_late?: bool}|null $shift_rules see above
+ * @property array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes?: int, duplicate_punch_minutes?: int, attendance_exempt?: bool, full_shift_not_late?: bool, is_flexible?: bool}|null $shift_rules see above
  * @property CarbonImmutable|null $clock_in
  * @property CarbonImmutable|null $clock_out
  * @property int $worked_minutes

@@ -21,6 +21,8 @@ import {
     OnLeaveTodayCard,
 } from '@/components/dashboard/leave-cards';
 import { LatestPayslipCard } from '@/components/dashboard/payroll-cards';
+import { PortalPunchCard } from '@/components/attendance/portal-punch-card';
+import type { PortalPunch } from '@/components/attendance/portal-punch-card';
 import { AttendanceStatusPill } from '@/components/attendance/status-symbol';
 import type { AttendanceStatusValue } from '@/components/attendance/status-symbol';
 import {
@@ -141,6 +143,8 @@ type Props = {
     exitsWaiting?: ExitsWaiting;
     /** Approved exits whose last day is in the next 30 days (exit.clearance only). */
     upcomingLeavers?: UpcomingLeavers;
+    /** Clock in / out from the portal (only for people allowed to). */
+    portalPunch?: PortalPunch;
 };
 
 const SERIES_META: Record<TrendSeriesKey, { label: string; bar: string }> = {
@@ -170,6 +174,7 @@ export default function Dashboard({
     waitingReviews,
     exitsWaiting,
     upcomingLeavers,
+    portalPunch,
 }: Props) {
     const { auth, app } = usePage().props;
     const can = useCan();
@@ -246,6 +251,8 @@ export default function Dashboard({
                         )}
                     </div>
                 </section>
+
+                {portalPunch && <PortalPunchCard punch={portalPunch} />}
 
                 <section
                     aria-label="Key figures"

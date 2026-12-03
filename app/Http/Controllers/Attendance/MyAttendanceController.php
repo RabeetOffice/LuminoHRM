@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\CorrectionEligibility;
 use App\Support\Attendance\MonthGrid;
+use App\Support\Attendance\PortalPunch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -33,7 +34,8 @@ use Inertia\Response;
  * user with no employee record), so paging back never runs past the first month that can hold a counted day.
  *
  * Props: employee {name, code} | null, month {value, label, previous, next, current}, days, cells, window, totals,
- * today ("Y-m-d"), correctable (dates where "Request correction" is offered).
+ * today ("Y-m-d"), correctable (dates where "Request correction" is offered), portalPunch (PortalPunch::card: the
+ * clock in / out card, null unless the person may punch from the portal).
  */
 class MyAttendanceController extends Controller
 {
@@ -82,6 +84,7 @@ class MyAttendanceController extends Controller
                 'totals' => MonthGrid::emptyTotals(),
                 'today' => $clock->attendanceToday(),
                 'correctable' => [],
+                'portalPunch' => null,
             ]);
         }
 
@@ -96,6 +99,7 @@ class MyAttendanceController extends Controller
             'totals' => $row['totals'],
             'today' => $clock->attendanceToday(),
             'correctable' => $this->correctable($employee, $grid, $row),
+            'portalPunch' => PortalPunch::card((int) $employee->id, $clock),
         ]);
     }
 

@@ -404,3 +404,56 @@ it('never makes a half-leave day late or changes it with the full-shift setting'
 
     expect([...dcRow($result), $result->leaveHalf])->toBe(['present', '13:45:00', '18:00:00', 255, 0, 0, 0, false, 'am']);
 });
+
+/*
+| Flexible shift (DayInput::isFlexible): start any time, work the shift's length (09:00-18:00 = 540 minutes). Never late,
+| no early leaving against the end; a closed day below the half-day hours is a half day; worked minutes more than
+| FULL_SHIFT_LEEWAY_MINUTES short of the length are recorded as early minutes (the shortfall); minutes beyond the length
+| are overtime (from 30 minutes). Rows: status, in, out, worked, late, early, overtime, attention.
+*/
+
+it('decides a day on a flexible shift', function (array $punches, array $overrides, array $expected) {
+    $result = (new DayCalculator)->calculate(dcInput($punches, ['isFlexible' => true, ...$overrides]));
+
+    expect($result)->not->toBeNull()
+        ->and(dcRow($result))->toBe($expected);
+})->with([
+    'starts late, works the full length: present' => [['11:00', '20:00'], [], ['present', '11:00:00', '20:00:00', 540, 0, 0, 0, false]],
+    'starts early, leaves early, full length: present, no early minutes' => [['07:00', '16:00'], [], ['present', '07:00:00', '16:00:00', 540, 0, 0, 0, false]],
+    'five minutes short: present, within the leeway' => [['11:00', '19:55'], [], ['present', '11:00:00', '19:55:00', 535, 0, 0, 0, false]],
+    'six minutes short: present, the shortfall as early minutes' => [['11:00', '19:54'], [], ['present', '11:00:00', '19:54:00', 534, 0, 6, 0, false]],
+    'short by an hour: present, 60 early' => [['12:00', '20:00'], [], ['present', '12:00:00', '20:00:00', 480, 0, 60, 0, false]],
+    'below the half-day hours: half day, shortfall kept' => [['14:00', '17:00'], [], ['half_day', '14:00:00', '17:00:00', 180, 0, 360, 0, false]],
+    'exactly the half-day hours: present' => [['14:00', '18:00'], [], ['present', '14:00:00', '18:00:00', 240, 0, 300, 0, false]],
+    'beyond the length: overtime' => [['10:00', '20:00'], [], ['present', '10:00:00', '20:00:00', 600, 0, 0, 60, false]],
+    'beyond the length, under the overtime minimum: none' => [['10:00', '19:20'], [], ['present', '10:00:00', '19:20:00', 560, 0, 0, 0, false]],
+    'overtime minimum 0: no overtime when the length is not exceeded' => [['10:00', '19:00'], ['overtimeMinMinutes' => 0], ['present', '10:00:00', '19:00:00', 540, 0, 0, 0, false]],
+    'the length comes from the shift: 8-hour shift' => [['12:00', '20:00'], ['shiftEnd' => '17:00'], ['present', '12:00:00', '20:00:00', 480, 0, 0, 0, false]],
+    'across midnight' => [['2026-11-24 16:00:00', '2026-11-25 01:00:00'], [], ['present', '16:00:00', '01:00:00', 540, 0, 0, 0, false]],
+    'open day: present, never late, no early or half day yet' => [['13:00', '15:00'], ['closed' => false], ['present', '13:00:00', '15:00:00', 120, 0, 0, 0, false]],
+    'single punch before the midpoint, closed: clock-in, not late, flagged' => [['12:00'], [], ['present', '12:00:00', null, 0, 0, 0, 0, true]],
+    'single punch at the midpoint, closed: clock-out, flagged' => [['13:30'], [], ['present', null, '13:30:00', 0, 0, 0, 0, true]],
+    'single punch, open: present, not flagged' => [['12:00'], ['closed' => false], ['present', '12:00:00', null, 0, 0, 0, 0, false]],
+    'close pair: one punch, flagged' => [['12:00', '12:40'], [], ['present', '12:00:00', null, 0, 0, 0, 0, true]],
+    'weekend: all worked minutes are overtime' => [['11:00', '15:00'], ['date' => DC_SATURDAY], ['weekend', '11:00:00', '15:00:00', 240, 0, 0, 240, false]],
+    'holiday: as a normal shift' => [['11:00', '15:00'], ['isHoliday' => true], ['holiday', '11:00:00', '15:00:00', 240, 0, 0, 240, false]],
+    'exempt: present, no markers' => [['14:00', '15:00'], ['isExempt' => true], ['present', '14:00:00', '15:00:00', 60, 0, 0, 0, false]],
+    'no punches, closed: absent' => [[], [], ['absent', null, null, 0, 0, 0, 0, false]],
+]);
+
+it('decides a half-leave day on a flexible shift by the worked half, with overtime beyond half the length', function () {
+    $calculator = new DayCalculator;
+
+    $enough = $calculator->calculate(dcInput(['15:00', '20:30'], ['isFlexible' => true, 'leaveHalf' => 'am']));
+    $short = $calculator->calculate(dcInput(['15:00', '18:00'], ['isFlexible' => true, 'leaveHalf' => 'am']));
+
+    // Half of 540 is 270: 330 worked is 60 beyond it.
+    expect([...dcRow($enough), $enough->leaveHalf])->toBe(['present', '15:00:00', '20:30:00', 330, 0, 0, 60, false, 'am'])
+        ->and([...dcRow($short), $short->leaveHalf])->toBe(['absent', '15:00:00', '18:00:00', 180, 0, 0, 0, false, 'am']);
+});
+
+it('keeps the normal rules when the shift is not flexible', function () {
+    $result = (new DayCalculator)->calculate(dcInput(['11:00', '20:00'], ['isFlexible' => false, 'fullShiftNotLate' => false]));
+
+    expect(dcRow($result))->toBe(['late', '11:00:00', '20:00:00', 540, 120, 0, 120, false]);
+});

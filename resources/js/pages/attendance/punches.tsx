@@ -46,7 +46,10 @@ type PunchRow = {
     punch_date: string;
     device_user_id: string;
     employee: { id: number; name: string; code: string | null } | null;
+    /** The machine's name; "Web portal" for a portal punch. */
     device: string | null;
+    /** Where a portal punch was made from; null for machine punches. */
+    ip_address: string | null;
     verify: string | null;
     source: string;
 };
@@ -77,6 +80,8 @@ type Filters = {
     employee: number | null;
     unknown: boolean;
     user: string;
+    /** '' for every source. */
+    source: string;
     per_page: number;
 };
 
@@ -84,6 +89,8 @@ type Props = {
     punches: DataTablePagination & { data: PunchRow[] };
     filters: Filters;
     devices: { id: number; name: string }[];
+    /** config('hrm.attendance.punch_sources'). */
+    sources: string[];
     employees: EmployeeOption[];
     today: string;
     can: { assign: boolean };
@@ -96,12 +103,14 @@ const SOURCES: Record<string, string> = {
     device: 'Machine',
     import: 'Import',
     manual: 'Manual',
+    portal: 'Portal',
 };
 
 export default function Punches({
     punches,
     filters,
     devices,
+    sources,
     employees,
     can,
     assignPreview,
@@ -124,7 +133,8 @@ export default function Punches({
         filters.device !== null ||
         filters.employee !== null ||
         filters.unknown ||
-        filters.user !== '';
+        filters.user !== '' ||
+        filters.source !== '';
 
     const columns: DataTableColumn<PunchRow>[] = [
         {
@@ -151,7 +161,8 @@ export default function Punches({
             key: 'user',
             header: 'Machine user ID',
             className: 'tabular-nums',
-            cell: (row) => row.device_user_id,
+            // A portal punch has no machine user ID of its own.
+            cell: (row) => (row.source === 'portal' ? '–' : row.device_user_id),
         },
         {
             key: 'employee',
@@ -187,7 +198,17 @@ export default function Punches({
             key: 'device',
             header: 'Device',
             className: 'hidden text-muted-foreground md:table-cell',
-            cell: (row) => row.device ?? '–',
+            cell: (row) =>
+                row.ip_address ? (
+                    <div className="grid gap-0.5">
+                        <span>{row.device ?? '–'}</span>
+                        <span className="text-xs tabular-nums">
+                            {row.ip_address}
+                        </span>
+                    </div>
+                ) : (
+                    (row.device ?? '–')
+                ),
         },
         {
             key: 'verify',
@@ -209,7 +230,7 @@ export default function Punches({
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title="Raw Punches"
-                    subtitle="Every punch the machines sent, newest first, exactly as received. A punch before the day cutoff counts for the previous day."
+                    subtitle="Every punch the machines sent and every portal clock in or out, newest first, exactly as received. A punch before the day cutoff counts for the previous day."
                 />
 
                 <DataTable
@@ -254,6 +275,33 @@ export default function Punches({
                                             value={String(device.id)}
                                         >
                                             {device.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Select
+                                value={
+                                    filters.source === '' ? ALL : filters.source
+                                }
+                                onValueChange={(value) =>
+                                    filter({
+                                        source: value === ALL ? null : value,
+                                    })
+                                }
+                            >
+                                <SelectTrigger
+                                    className="w-full sm:w-36"
+                                    aria-label="Filter by source"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={ALL}>
+                                        All sources
+                                    </SelectItem>
+                                    {sources.map((source) => (
+                                        <SelectItem key={source} value={source}>
+                                            {SOURCES[source] ?? source}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -340,6 +388,7 @@ export default function Punches({
                                             employee: null,
                                             unknown: null,
                                             user: null,
+                                            source: null,
                                         })
                                     }
                                 >

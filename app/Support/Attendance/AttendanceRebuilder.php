@@ -502,7 +502,7 @@ class AttendanceRebuilder
      * usable snapshot (keys it predates take the current values), otherwise the employee's shift in force and the
      * current settings. The same shape every decided row stores in shift_rules.
      *
-     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int, duplicate_punch_minutes: int, attendance_exempt: bool, full_shift_not_late: bool}
+     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int, duplicate_punch_minutes: int, attendance_exempt: bool, full_shift_not_late: bool, is_flexible: bool}
      */
     public function rulesFor(Employee $employee, ?Attendance $row = null): array
     {
@@ -548,7 +548,7 @@ class AttendanceRebuilder
      * judges only the afternoon, never late); a full leave day is never passed as onLeave, the caller keeps it on_leave
      * with withFullLeave() unless the status is overridden.
      *
-     * @param  array{start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int, attendance_exempt: bool, full_shift_not_late?: bool}  $rules  from rulesFor()
+     * @param  array{start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int, attendance_exempt: bool, full_shift_not_late?: bool, is_flexible?: bool}  $rules  from rulesFor()
      * @param  string|null  $clockIn  naive "Y-m-d H:i:s"
      * @param  string|null  $clockOut  naive "Y-m-d H:i:s" (after midnight: the next calendar day)
      * @param  bool|null  $isHoliday  null: looked up
@@ -585,6 +585,7 @@ class AttendanceRebuilder
             },
             leaveHalf: $leaveHalf,
             fullShiftNotLate: (bool) ($rules['full_shift_not_late'] ?? $this->fullShiftNotLate()),
+            isFlexible: (bool) ($rules['is_flexible'] ?? false),
         ));
     }
 
@@ -812,6 +813,7 @@ class AttendanceRebuilder
                         dayCutoff: $cutoff,
                         leaveHalf: $leaveHalf,
                         fullShiftNotLate: (bool) $rules['full_shift_not_late'],
+                        isFlexible: (bool) $rules['is_flexible'],
                     ));
 
                     $rulesJson = json_encode($rules, JSON_THROW_ON_ERROR);
@@ -1015,11 +1017,11 @@ class AttendanceRebuilder
     }
 
     /**
-     * The rules a day is decided with, as stored in attendances.shift_rules: the shift's, plus the overtime minimum,
-     * the double-tap window and the employee's exempt flag in force when it was decided.
+     * The rules a day is decided with, as stored in attendances.shift_rules: the shift's (including is_flexible), plus
+     * the overtime minimum, the double-tap window and the employee's exempt flag in force when it was decided.
      *
      * @param  array{overtime_min_minutes: int, duplicate_punch_minutes: int, attendance_exempt: bool, full_shift_not_late: bool}  $current
-     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int|null, duplicate_punch_minutes: int|null, attendance_exempt: bool|null, full_shift_not_late: bool|null}
+     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int|null, duplicate_punch_minutes: int|null, attendance_exempt: bool|null, full_shift_not_late: bool|null, is_flexible: bool}
      */
     private function rulesOf(Shift $shift, array $current): array
     {
@@ -1031,6 +1033,7 @@ class AttendanceRebuilder
             'grace_minutes' => (int) $shift->grace_minutes,
             'half_day_hours' => (float) $shift->half_day_hours,
             'weekly_offs' => $shift->weekly_offs, // a list of day names: the Shift model normalises it on every save
+            'is_flexible' => (bool) $shift->is_flexible,
             ...$current,
         ];
     }
@@ -1039,7 +1042,7 @@ class AttendanceRebuilder
      * The row's stored shift-rule snapshot, or null when it has none or it is unusable. The overtime minimum, double-tap
      * window and exempt flag are null when the snapshot predates them (the caller then uses the current values).
      *
-     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int|null, duplicate_punch_minutes: int|null, attendance_exempt: bool|null, full_shift_not_late: bool|null}|null
+     * @return array{shift_id: int|null, name: string, start_time: string, end_time: string, grace_minutes: int, half_day_hours: float, weekly_offs: list<string>, overtime_min_minutes: int|null, duplicate_punch_minutes: int|null, attendance_exempt: bool|null, full_shift_not_late: bool|null, is_flexible: bool}|null
      */
     private function snapshotOf(Attendance $row): ?array
     {
@@ -1066,6 +1069,8 @@ class AttendanceRebuilder
             'grace_minutes' => $rules['grace_minutes'],
             'half_day_hours' => (float) $rules['half_day_hours'],
             'weekly_offs' => array_values(array_map(fn (mixed $d): string => is_scalar($d) ? (string) $d : '', $rules['weekly_offs'])),
+            // A shift's own rule, not a setting: a snapshot written before it existed was decided as a normal shift.
+            'is_flexible' => ($rules['is_flexible'] ?? false) === true,
             'overtime_min_minutes' => is_int($overtime) && $overtime >= 0 ? $overtime : null,
             'duplicate_punch_minutes' => is_int($duplicate) && $duplicate >= 0 && $duplicate <= 60 ? $duplicate : null,
             'attendance_exempt' => is_bool($exempt) ? $exempt : null,

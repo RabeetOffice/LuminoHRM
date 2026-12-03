@@ -18,6 +18,16 @@
 
 return [
     [
+        'version' => '1.4.0',
+        'date' => '2026-12-03',
+        'title' => 'Clock in from the portal and flexible shifts',
+        'changes' => [
+            ['new', 'Clock in / Clock out from the portal, on the Dashboard and My Attendance, for people who cannot use the attendance machine (work from home, another office). HR turns it on per person with "Can clock in from the portal" on the employee form.'],
+            ['new', 'Raw Punches shows portal punches as "Web portal" with the IP address they came from, and has a Source filter.'],
+            ['new', 'Flexible shifts: tick "Flexible hours" on a shift and its people are never late; a day with the full shift length worked is present, and anything short is shown as short.'],
+        ],
+    ],
+    [
         'version' => '1.3.1',
         'date' => '2026-12-03',
         'title' => 'Full-shift days no longer show as late, and drop-down fixes',

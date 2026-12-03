@@ -63,6 +63,7 @@ type EmployeeRecord = {
     device_user_id: string | null;
     shift_id: number | null;
     attendance_exempt: boolean;
+    portal_punch: boolean;
     role: string;
     has_login: boolean;
     login_active: boolean | null;
@@ -157,6 +158,7 @@ function EmployeeFormPage({
         device_user_id: employee?.device_user_id ?? '',
         shift_id: employee?.shift_id ? String(employee.shift_id) : '',
         attendance_exempt: employee?.attendance_exempt ?? false,
+        portal_punch: employee?.portal_punch ?? false,
         role: employee?.role ?? 'employee',
         address: employee?.address ?? '',
         emergency_name: employee?.emergency_name ?? '',
@@ -177,8 +179,11 @@ function EmployeeFormPage({
 
     useUnsavedChangesGuard(form.isDirty);
 
-    // Every field but the exempt checkbox holds text.
-    type TextKey = Exclude<keyof typeof data, 'attendance_exempt'>;
+    // Every field but the two attendance checkboxes holds text.
+    type TextKey = Exclude<
+        keyof typeof data,
+        'attendance_exempt' | 'portal_punch'
+    >;
 
     const set = (key: TextKey, value: string) =>
         form.setData((current) => ({ ...current, [key]: value }));
@@ -688,6 +693,37 @@ function EmployeeFormPage({
                 {errors.attendance_exempt && (
                     <p role="alert" className="text-sm text-destructive">
                         {errors.attendance_exempt}
+                    </p>
+                )}
+                <div className="flex items-start gap-2 pt-1">
+                    <Checkbox
+                        id="employee-portal_punch"
+                        checked={data.portal_punch}
+                        onCheckedChange={(value) =>
+                            form.setData('portal_punch', value === true)
+                        }
+                        aria-describedby="employee-portal_punch-hint"
+                        aria-invalid={errors.portal_punch ? true : undefined}
+                    />
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor="employee-portal_punch"
+                            className="font-normal"
+                        >
+                            Can clock in from the portal
+                        </Label>
+                        <p
+                            id="employee-portal_punch-hint"
+                            className="text-xs text-muted-foreground"
+                        >
+                            For people who cannot use the attendance machine
+                            (work from home, another office).
+                        </p>
+                    </div>
+                </div>
+                {errors.portal_punch && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {errors.portal_punch}
                     </p>
                 )}
             </div>

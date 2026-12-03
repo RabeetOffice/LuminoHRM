@@ -9,6 +9,7 @@ use App\Http\Controllers\Attendance\CorrectionController;
 use App\Http\Controllers\Attendance\DailyController;
 use App\Http\Controllers\Attendance\MonthlyController;
 use App\Http\Controllers\Attendance\MyAttendanceController;
+use App\Http\Controllers\Attendance\PortalPunchController;
 use App\Http\Controllers\Attendance\PunchController;
 use App\Http\Controllers\Attendance\ShiftController;
 use App\Http\Controllers\AuditLogController;
@@ -85,6 +86,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // My Attendance: the signed-in person's own month (no person in the URL; an empty state when not linked).
     Route::get('my/attendance', [MyAttendanceController::class, 'show'])->name('my.attendance');
+    // Clock in / out from the portal (own record only; "Can clock in from the portal" on the employee form).
+    Route::post('my/attendance/punch', [PortalPunchController::class, 'store'])->middleware('throttle:10,1')->name('my.attendance.punch');
 
     // My Leaves: the signed-in person's own balances and requests (no person in the URL; an empty state when not linked).
     Route::get('my/leaves', [MyLeaveController::class, 'show'])->name('my.leaves');

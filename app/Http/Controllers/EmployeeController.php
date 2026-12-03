@@ -361,6 +361,7 @@ class EmployeeController extends Controller
             'device_user_id' => $employee->device_user_id,
             'shift_id' => $employee->shift_id,
             'attendance_exempt' => (bool) $employee->attendance_exempt,
+            'portal_punch' => (bool) $employee->portal_punch,
             'role' => $role ?? EmployeeRoles::DEFAULT,
             'has_login' => $account !== null,
             'login_active' => $account?->is_active,

@@ -61,6 +61,10 @@ export type EmployeeEmployment = {
     device_user_id?: string | null;
     role?: string | null;
     login?: 'active' | 'disabled' | 'none';
+    /** Only for employees.manage (Admin and HR). */
+    attendance_exempt?: boolean;
+    /** "Can clock in from the portal". Only for employees.manage (Admin and HR). */
+    portal_punch?: boolean;
 };
 
 /**
@@ -535,6 +539,16 @@ export function EmployeeProfileView({
                                   {
                                       label: 'Login',
                                       value: wordFor(employment.login),
+                                  },
+                              ]
+                            : []),
+                        ...('portal_punch' in employment
+                            ? [
+                                  {
+                                      label: 'Clock in from the portal',
+                                      value: employment.portal_punch
+                                          ? 'Yes'
+                                          : 'No',
                                   },
                               ]
                             : []),
