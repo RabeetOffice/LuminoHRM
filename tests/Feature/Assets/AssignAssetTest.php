@@ -141,11 +141,11 @@ it('refuses a note over 500 characters', function () {
 it('assigns through the route with a flash naming the asset and the person', function () {
     $hr = userWithRole('hr');
     $sara = aaPerson();
-    $asset = assetRow(['asset_code' => 'AST-0004']);
+    $asset = assetRow(['asset_code' => 'AST-0004', 'name' => 'Dell Latitude']);
 
     $this->actingAs($hr)->from('/assets')->post("/assets/{$asset->id}/assign", [
         'employee_id' => $sara->id, 'assigned_on' => '2026-11-26', 'note' => '',
-    ])->assertRedirect('/assets')->assertSessionHasNoErrors()->assertSessionHas('success', 'AST-0004 assigned to Sara Ahmed.');
+    ])->assertRedirect('/assets')->assertSessionHasNoErrors()->assertSessionHas('success', 'Dell Latitude AST-0004 assigned to Sara Ahmed.');
 
     expect($asset->refresh()->status)->toBe('assigned')
         ->and(AssetAssignment::query()->sole()->note)->toBeNull();

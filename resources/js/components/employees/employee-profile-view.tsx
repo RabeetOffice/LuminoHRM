@@ -650,7 +650,17 @@ export function EmployeeProfileView({
         salary: salary && (
             <SalaryPanel employeeId={employee.id} salary={salary} date={date} />
         ),
-        assets: assets && <AssetsPanel assets={assets} date={date} />,
+        assets: assets && (
+            <AssetsPanel
+                assets={assets}
+                person={{
+                    id: employee.id,
+                    code: employee.code,
+                    name: employee.name,
+                }}
+                date={date}
+            />
+        ),
         reviews: reviews && <ReviewsPanel reviews={reviews} date={date} />,
         exit: exit && (
             <ExitTab

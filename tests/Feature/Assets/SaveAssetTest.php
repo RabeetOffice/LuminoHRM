@@ -28,9 +28,9 @@ it('hands out AST-0001 then AST-0002, starts available and records who added it'
     $hr = userWithRole('hr');
 
     $this->actingAs($hr)->post('/assets', saForm())->assertRedirect()->assertSessionHasNoErrors()
-        ->assertSessionHas('success', 'Asset AST-0001 added.');
+        ->assertSessionHas('success', 'MacBook Pro 14 AST-0001 added.');
     $this->actingAs($hr)->post('/assets', saForm(['serial_number' => 'XYZ9']))
-        ->assertSessionHas('success', 'Asset AST-0002 added.');
+        ->assertSessionHas('success', 'MacBook Pro 14 AST-0002 added.');
 
     $first = Asset::query()->where('asset_code', 'AST-0001')->sole();
 

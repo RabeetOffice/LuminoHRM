@@ -4,6 +4,7 @@ namespace App\Actions\Assets;
 
 use App\Models\Asset;
 use App\Models\AssetCategory;
+use App\Models\Employee;
 use App\Models\User;
 use App\Support\Assets\AssetCode;
 use App\Support\Attendance\AttendanceClock;
@@ -24,6 +25,11 @@ use Illuminate\Validation\ValidationException;
  * Create takes the category row shared (so it cannot be deleted mid-save) and asks AssetCode::next() for the code; a lost
  * code race is retried once. Update locks the asset row first, then the category row shared when the category changes.
  *
+ * Create can also hand the new asset straight to someone ($handOver: employee_id, assigned_on "Y-m-d", note): the
+ * employee row is locked FOR UPDATE first (plan lock order: employee, then assets, as the import does), then the asset is
+ * added and AssignAsset::within() hands it over, all in the same transaction: a refused hand-over (AssignAsset's rules
+ * and keys: employee_id, assigned_on, note) saves nothing, not even the asset.
+ *
  * Refusals are ValidationExceptions on the field: serial_number (taken by another asset, compared ignoring case in PHP
  * because SQLite and MariaDB differ), purchase_date (in the future), asset_category_id (missing).
  */
@@ -33,16 +39,21 @@ class SaveAsset
 
     public const FUTURE_DATE = 'The purchase date cannot be in the future.';
 
+    public const CHOOSE_PERSON = 'Choose who gets the asset.';
+
     public static function serialTakenMessage(string $code): string
     {
         return "Another asset ({$code}) already has this serial number.";
     }
 
-    /** @param  array<string, mixed>  $data */
-    public function create(User $by, array $data): Asset
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array{employee_id: int, assigned_on: string, note: ?string}|null  $handOver  give the new asset to this person
+     */
+    public function create(User $by, array $data, ?array $handOver = null): Asset
     {
         try {
-            return DB::transaction(fn () => $this->within($by, null, $data), 3);
+            return DB::transaction(fn () => $this->addAndHandOver($by, $data, $handOver), 3);
         } catch (UniqueConstraintViolationException $e) {
             if (! AssetCode::isCodeConflict($e)) {
                 throw $this->serialConflict($data) ?? $e;
@@ -51,10 +62,34 @@ class SaveAsset
 
         // Someone else took the same code between reading and saving: ask again, once.
         try {
-            return DB::transaction(fn () => $this->within($by, null, $data), 3);
+            return DB::transaction(fn () => $this->addAndHandOver($by, $data, $handOver), 3);
         } catch (UniqueConstraintViolationException $e) {
             throw $this->serialConflict($data) ?? $e;
         }
+    }
+
+    /**
+     * Inside create()'s transaction: the employee lock (when handing over), the new asset, then the hand-over.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array{employee_id: int, assigned_on: string, note: ?string}|null  $handOver
+     */
+    private function addAndHandOver(User $by, array $data, ?array $handOver): Asset
+    {
+        if ($handOver === null) {
+            return $this->within($by, null, $data);
+        }
+
+        $employee = Employee::query()->whereKey($handOver['employee_id'])->lockForUpdate()->first();
+
+        if ($employee === null) {
+            throw ValidationException::withMessages(['employee_id' => self::CHOOSE_PERSON]);
+        }
+
+        $asset = $this->within($by, null, $data);
+        app(AssignAsset::class)->within($by, $asset, $employee, $handOver['assigned_on'], $handOver['note']);
+
+        return $asset;
     }
 
     /** @param  array<string, mixed>  $data */

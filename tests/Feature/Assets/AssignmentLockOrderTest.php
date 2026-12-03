@@ -6,6 +6,7 @@ use App\Actions\Assets\DeleteAsset;
 use App\Actions\Assets\EditAssignmentNote;
 use App\Actions\Assets\ReturnAsset;
 use App\Actions\Assets\SaveAsset;
+use App\Actions\Assets\TransferAsset;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\Employee;
@@ -208,3 +209,31 @@ it('the asset edit, status change and delete paths lock the asset row first and 
     expect($statements[0])->toStartWith('select')->toContain('from "assets" where "assets"."id" = ?')->toEndWith('/* for update */')
         ->and(array_filter($statements, fn ($sql) => str_contains($sql, 'from "employees"')))->toBeEmpty();
 })->with(['edit', 'status', 'delete']);
+
+it('transfer: a plain read of the open row, then both employees in id order, the asset, the open row, all locked', function () {
+    $hr = userWithRole('hr');
+    $sara = Employee::query()->findOrFail(aaPerson()->id);
+    $held = assignedAsset(aaPerson(['first_name' => 'Ali']));
+
+    $statements = loStatements(fn () => app(TransferAsset::class)->handle($hr, $held, $sara, '2026-11-26', 'good', null, null));
+
+    expect($statements[0])->toContain('from "asset_assignments"')->and(loLocks($statements[0]))->toBeFalse()
+        ->and($statements[1])->toContain('from "employees" where "employees"."id" in')->toContain('order by "id" asc')->toEndWith('/* for update */')
+        ->and($statements[2])->toContain('from "assets" where "assets"."id" = ?')->toEndWith('/* for update */')
+        ->and($statements[3])->toContain('from "asset_assignments" where "asset_assignments"."id" = ?')->toEndWith('/* for update */');
+});
+
+it('add and give: the employee locked by id before any asset statement', function () {
+    $hr = userWithRole('hr');
+    $sara = aaPerson();
+    $category = assetCategory()->id;
+
+    $statements = loStatements(fn () => app(SaveAsset::class)->create($hr, ['name' => 'Dell', 'asset_category_id' => $category, 'condition' => 'good'], [
+        'employee_id' => $sara->id, 'assigned_on' => '2026-11-26', 'note' => null,
+    ]));
+
+    $employee = loFirstSelectById($statements, 'employees', true);
+    $firstAsset = array_key_first(array_filter($statements, fn ($sql) => str_contains($sql, '"assets"')));
+
+    expect($employee)->toBe(0)->and($firstAsset)->toBeGreaterThan($employee);
+});

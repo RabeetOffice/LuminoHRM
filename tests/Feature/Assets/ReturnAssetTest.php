@@ -171,7 +171,7 @@ it('returns through the route with a flash, and saves notes through the route', 
 
     $this->actingAs($hr)->from("/assets/{$asset->id}")->post("/assets/assignments/{$assignment->id}/return", [
         'returned_on' => '2026-11-26', 'return_condition' => 'fair', 'next_status' => 'in_repair', 'return_note' => 'Keyboard sticky',
-    ])->assertRedirect("/assets/{$asset->id}")->assertSessionHasNoErrors()->assertSessionHas('success', 'AST-0004 returned.');
+    ])->assertRedirect("/assets/{$asset->id}")->assertSessionHasNoErrors()->assertSessionHas('success', 'Dell Latitude AST-0004 returned.');
 
     expect($asset->refresh()->status)->toBe('in_repair')->and($asset->condition)->toBe('fair');
 

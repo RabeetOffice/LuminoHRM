@@ -18,6 +18,17 @@
 
 return [
     [
+        'version' => '1.7.0',
+        'date' => '2026-12-03',
+        'title' => 'Easier asset hand-overs: assign, transfer and give while adding',
+        'changes' => [
+            ['new', 'Transfer an asset from one person to another in one step: the return (with its condition) and the new hand-over are both kept in the history.'],
+            ['new', 'Give an asset to someone while adding it: "Give it to someone now" in the Add asset window.'],
+            ['new', 'Give an asset from the employee profile: "Give an asset" on the Assets tab, with Return and Transfer on each asset the person holds.'],
+            ['improved', 'The asset list shows who holds each asset and has Assign, Transfer and Return buttons on every row; the asset page has the same buttons at the top.'],
+        ],
+    ],
+    [
         'version' => '1.6.0',
         'date' => '2026-12-03',
         'title' => 'Bulk edit, new organization chart and a better dark mode',

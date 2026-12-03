@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AssetAssignment;
 use App\Models\Employee;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -23,12 +24,15 @@ it('shows HR and Admin the whole register with costs and the add / import / expo
     listAs($role)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('assets/index')
         ->where('scope', 'all')
-        ->where('can', ['create' => true, 'import' => true, 'export' => true])
+        ->where('can', ['create' => true, 'import' => true, 'export' => true, 'hand_over' => true, 'retire' => $role === 'admin'])
+        ->where('assets.data.0.assignment_id', AssetAssignment::query()->sole()->id)
+        ->where('assets.data.0.holder.name', 'Sara Ahmed')
+        ->where('assets.data.1.assignment_id', null)
         ->has('assets.data', 2)
         ->where('assets.total', 2)
         ->where('assets.data.0.asset_code', 'AST-0001')
         ->where('assets.data.0.cost', 15000000)
-        ->where('assets.data.0.holder', ['id' => $holder->id, 'code' => 'EMP-0007', 'name' => 'Sara Ahmed'])
+        ->where('assets.data.0.holder', ['id' => $holder->id, 'code' => 'EMP-0007', 'name' => 'Sara Ahmed', 'photo_url' => null])
         ->where('assets.data.0.held_since', '2026-11-20')
         ->where('assets.data.0.category', 'Laptop')
         ->where('assets.data.1.holder', null)
@@ -54,7 +58,8 @@ it('gives a Manager the read-only team list: only what their reports and themsel
 
     $response->assertInertia(fn (Assert $page) => $page
         ->where('scope', 'team')
-        ->where('can', ['create' => false, 'import' => false, 'export' => false])
+        ->where('can', ['create' => false, 'import' => false, 'export' => false, 'hand_over' => false, 'retire' => false])
+        ->missing('assets.data.0.assignment_id')
         ->where('assets.total', 2)
         ->where('assets.data.0.asset_code', 'AST-0001')
         ->where('assets.data.1.asset_code', 'AST-0002')

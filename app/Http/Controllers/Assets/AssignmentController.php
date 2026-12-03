@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Assets;
 use App\Actions\Assets\AssignAsset;
 use App\Actions\Assets\EditAssignmentNote;
 use App\Actions\Assets\ReturnAsset;
+use App\Actions\Assets\TransferAsset;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Assets\AssignAssetRequest;
 use App\Http\Requests\Assets\AssignmentNoteRequest;
 use App\Http\Requests\Assets\ReturnAssetRequest;
+use App\Http\Requests\Assets\TransferAssetRequest;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetCategory;
@@ -27,7 +29,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Hand-overs: assign, return and the notes. Every route is can:assets.assign (Admin, HR); the employee given to an
+ * Hand-overs: assign, return, transfer (a return and an assign in one) and the notes. Every route is can:assets.assign (Admin, HR); the employee given to an
  * assign must also be in the user's EmployeeAccess scope (403 otherwise). The actions lock and decide; this answers
  * with a redirect back and a flash. There is no route that edits an assignment's dates or holder, and no delete.
  */
@@ -124,7 +126,38 @@ class AssignmentController extends Controller
 
         $action->handle($user, $asset, $employee, (string) $request->validated('assigned_on'), $request->validated('note'));
 
-        return back()->with('success', "{$asset->asset_code} assigned to {$employee->full_name}.");
+        return back()->with('success', "{$asset->name} {$asset->asset_code} assigned to {$employee->full_name}.");
+    }
+
+    /**
+     * Move the asset from its holder to someone else (TransferAsset: the return and the new hand-over in one transaction).
+     * Both the holder and the new person must be in the user's EmployeeAccess scope (403 otherwise).
+     */
+    public function transfer(TransferAssetRequest $request, Asset $asset, TransferAsset $action): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $access = new EmployeeAccess($user);
+        $employee = Employee::query()->findOrFail((int) $request->validated('employee_id'));
+        $holderId = AssetAssignment::query()->where('asset_id', $asset->id)->open()->value('employee_id');
+        $holder = $holderId === null ? null : Employee::query()->whereKey($holderId)->first();
+
+        abort_unless($access->canView($employee) && ($holder === null || $access->canView($holder)), 403);
+
+        $expected = $request->validated('assignment_id');
+
+        $action->handle(
+            $user,
+            $asset,
+            $employee,
+            (string) $request->validated('transferred_on'),
+            (string) $request->validated('return_condition'),
+            $request->validated('return_note'),
+            $request->validated('note'),
+            $expected === null ? null : (int) $expected,
+        );
+
+        return back()->with('success', "{$asset->name} {$asset->asset_code} transferred to {$employee->full_name}.");
     }
 
     public function return(ReturnAssetRequest $request, AssetAssignment $assignment, ReturnAsset $action): RedirectResponse
@@ -143,9 +176,9 @@ class AssignmentController extends Controller
             $request->validated('return_note'),
         );
 
-        $code = Asset::query()->whereKey($assignment->asset_id)->value('asset_code');
+        $returned = Asset::query()->whereKey($assignment->asset_id)->first(['asset_code', 'name']);
 
-        return back()->with('success', "{$code} returned.");
+        return back()->with('success', "{$returned?->name} {$returned?->asset_code} returned.");
     }
 
     public function note(AssignmentNoteRequest $request, AssetAssignment $assignment, EditAssignmentNote $action): RedirectResponse

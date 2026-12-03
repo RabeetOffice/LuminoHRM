@@ -1,6 +1,9 @@
 import { useForm } from '@inertiajs/react';
+import { HandHelping, X } from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import AssetController from '@/actions/App/Http/Controllers/Assets/AssetController';
+import { EmployeePicker } from '@/components/assets/pickers';
 import { Field, fieldAria } from '@/components/settings/settings-form';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +24,8 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { assetConditionOptions, costFieldText } from '@/lib/assets';
+import { assetConditionOptions, costFieldText, firstError } from '@/lib/assets';
+import type { AssetPerson } from '@/lib/assets';
 
 /** The asset as the asset page sends it (only the fields the form edits). */
 export type AssetFormValues = {
@@ -41,15 +45,21 @@ type Props = {
     /** The asset being edited, or null to add a new one. */
     asset: AssetFormValues | null;
     categories: { id: number; name: string }[];
+    /**
+     * The attendance day "Y-m-d". Given when adding, it offers the optional "Give to" section: the new asset is handed to
+     * the chosen person in the same save (the default hand-over date and the latest the server accepts).
+     */
+    today?: string;
     onClose: () => void;
 };
 
 /**
  * Add / edit dialog (assets.store / assets.update). Mount it only while open, with a key, so the form starts fresh.
  * The cost is typed in whole rupees. The server's refusals (a taken serial number, a date in the future) show under
- * the field they belong to.
+ * the field they belong to. Adding (with `today`) can also give the asset to someone straight away ("Give to": person,
+ * date, note, the assign dialog's fields); a refused hand-over saves nothing, and its refusal shows on its field.
  */
-export function AssetFormDialog({ asset, categories, onClose }: Props) {
+export function AssetFormDialog({ asset, categories, today, onClose }: Props) {
     const form = useForm({
         name: asset?.name ?? '',
         asset_category_id: asset ? String(asset.asset_category_id) : '',
@@ -58,8 +68,25 @@ export function AssetFormDialog({ asset, categories, onClose }: Props) {
         cost_rupees: costFieldText(asset?.cost),
         condition: asset?.condition ?? 'new',
         notes: asset?.notes ?? '',
+        employee_id: '',
+        assigned_on: today ?? '',
+        note: '',
     });
     const { data, errors } = form;
+    const canGive = asset === null && today !== undefined;
+    const [giving, setGiving] = useState(false);
+    const [picked, setPicked] = useState<AssetPerson | null>(null);
+    // A refusal of the hand-over as a whole (key `asset`) has no field of its own.
+    const general = firstError(errors as Record<string, string | undefined>, [
+        'asset',
+    ]);
+
+    const stopGiving = () => {
+        setGiving(false);
+        setPicked(null);
+        form.setData('employee_id', '');
+        form.clearErrors('employee_id', 'assigned_on', 'note');
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -67,8 +94,23 @@ export function AssetFormDialog({ asset, categories, onClose }: Props) {
         const options = { preserveScroll: true, onSuccess: () => onClose() };
 
         if (asset) {
+            // An edit never sends the hand-over fields.
+            form.transform((values) => ({
+                name: values.name,
+                asset_category_id: values.asset_category_id,
+                serial_number: values.serial_number,
+                purchase_date: values.purchase_date,
+                cost_rupees: values.cost_rupees,
+                condition: values.condition,
+                notes: values.notes,
+            }));
             form.submit(AssetController.update(asset.id), options);
         } else {
+            form.transform((values) =>
+                giving
+                    ? values
+                    : { ...values, employee_id: '', assigned_on: '', note: '' },
+            );
             form.submit(AssetController.store(), options);
         }
     };
@@ -87,7 +129,7 @@ export function AssetFormDialog({ asset, categories, onClose }: Props) {
                         <DialogDescription>
                             {asset
                                 ? 'Change what is recorded about this asset. Who has it and its status are changed from the buttons on the asset page.'
-                                : 'The asset code is made for you. A new asset starts as available.'}
+                                : 'The asset code is made for you. A new asset starts as available, or give it to someone straight away.'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -255,6 +297,110 @@ export function AssetFormDialog({ asset, categories, onClose }: Props) {
                         />
                     </Field>
 
+                    {canGive && !giving && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="justify-start"
+                            onClick={() => setGiving(true)}
+                        >
+                            <HandHelping />
+                            Give it to someone now
+                        </Button>
+                    )}
+
+                    {canGive && giving && (
+                        <div
+                            role="group"
+                            aria-labelledby="asset-give-title"
+                            className="grid gap-5 rounded-lg border p-4"
+                        >
+                            <div className="flex items-center justify-between gap-3">
+                                <p
+                                    id="asset-give-title"
+                                    className="text-sm font-semibold"
+                                >
+                                    Give to
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={stopGiving}
+                                >
+                                    <X />
+                                    Don't give now
+                                </Button>
+                            </div>
+
+                            {general && (
+                                <p
+                                    role="alert"
+                                    className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                                >
+                                    {general}
+                                </p>
+                            )}
+
+                            <EmployeePicker
+                                id="asset-give-search"
+                                error={errors.employee_id}
+                                value={picked}
+                                onChange={(person) => {
+                                    setPicked(person);
+                                    form.setData(
+                                        'employee_id',
+                                        String(person.id),
+                                    );
+                                }}
+                            />
+
+                            <Field
+                                id="asset-give-date"
+                                label="Handed over on"
+                                error={errors.assigned_on}
+                            >
+                                <Input
+                                    {...fieldAria(
+                                        'asset-give-date',
+                                        errors.assigned_on,
+                                    )}
+                                    type="date"
+                                    max={today}
+                                    value={data.assigned_on}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'assigned_on',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="w-44"
+                                />
+                            </Field>
+
+                            <Field
+                                id="asset-give-note"
+                                label="Note"
+                                error={errors.note}
+                                hint="Optional. For example: charger and bag included."
+                            >
+                                <Textarea
+                                    {...fieldAria(
+                                        'asset-give-note',
+                                        errors.note,
+                                        true,
+                                    )}
+                                    value={data.note}
+                                    onChange={(e) =>
+                                        form.setData('note', e.target.value)
+                                    }
+                                    maxLength={500}
+                                    rows={2}
+                                />
+                            </Field>
+                        </div>
+                    )}
+
                     <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
                         <Button
                             type="button"
@@ -266,7 +412,11 @@ export function AssetFormDialog({ asset, categories, onClose }: Props) {
                         </Button>
                         <Button type="submit" disabled={form.processing}>
                             {form.processing && <Spinner />}
-                            {asset ? 'Save changes' : 'Add asset'}
+                            {asset
+                                ? 'Save changes'
+                                : giving
+                                  ? 'Add and give'
+                                  : 'Add asset'}
                         </Button>
                     </DialogFooter>
                 </form>

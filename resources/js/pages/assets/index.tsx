@@ -1,9 +1,22 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Download, Plus, Upload } from 'lucide-react';
+import {
+    ArrowLeftRight,
+    Download,
+    Eye,
+    HandHelping,
+    Plus,
+    Undo2,
+    Upload,
+} from 'lucide-react';
 import { useState } from 'react';
 import { AssetFormDialog } from '@/components/assets/asset-form-dialog';
 import { AssetIcon } from '@/components/assets/asset-icon';
 import { AssetStatusPill } from '@/components/assets/asset-status-pill';
+import { AssignDialog } from '@/components/assets/assign-dialog';
+import { ReturnDialog } from '@/components/assets/return-dialog';
+import type { ReturnTarget } from '@/components/assets/return-dialog';
+import { TransferDialog } from '@/components/assets/transfer-dialog';
+import { Avatar } from '@/components/hrm/avatar';
 import { DataTable } from '@/components/hrm/data-table';
 import type {
     DataTableColumn,
@@ -37,9 +50,11 @@ type AssetRow = {
     serial_number: string | null;
     condition: string;
     status: string;
-    holder: AssetPerson | null;
+    holder: (AssetPerson & { photo_url: string | null }) | null;
     /** "Y-m-d". */
     held_since: string | null;
+    /** The open hand-over (Return, Transfer). Only sent to people who may assign assets. */
+    assignment_id?: number | null;
     /** Paisa. Only sent to people who may assign assets. */
     cost?: number | null;
 };
@@ -58,8 +73,40 @@ type Props = {
         conditions: string[];
     };
     scope: 'all' | 'team';
-    can: { create: boolean; import: boolean; export: boolean };
+    can: {
+        create: boolean;
+        import: boolean;
+        export: boolean;
+        /** The row actions: Assign, Transfer, Return (Admin, HR). */
+        hand_over: boolean;
+        /** Retiring on a return is an Admin action. */
+        retire: boolean;
+    };
+    /** The attendance day "Y-m-d": the default hand-over date and the latest the server accepts. */
+    today: string;
 };
+
+/** The row an action dialog was opened for, a copy taken at that moment (the list can reload under it). */
+type RowAction =
+    | { kind: 'assign'; row: AssetRow }
+    | {
+          kind: 'transfer' | 'return';
+          row: AssetRow;
+          holder: ReturnTarget & { photo_url: string | null };
+      };
+
+/** The holder of a row as the Return and Transfer dialogs take it, or null when the row has no open hand-over. */
+function holderOf(row: AssetRow) {
+    if (!row.holder || !row.held_since || !row.assignment_id) {
+        return null;
+    }
+
+    return {
+        ...row.holder,
+        assignment_id: row.assignment_id,
+        assigned_on: row.held_since,
+    };
+}
 
 const ALL = 'all';
 
@@ -86,17 +133,82 @@ function CodeBadge({ code, id }: { code: string; id?: number }) {
     );
 }
 
+/**
+ * A row's actions (Admin, HR): Available → Assign; Assigned → Transfer and Return; always View. The labels hide on a
+ * phone (the icons stay, with the label for screen readers).
+ */
+function RowActions({
+    row,
+    onAction,
+}: {
+    row: AssetRow;
+    onAction: (kind: 'assign' | 'transfer' | 'return') => void;
+}) {
+    const label = 'sr-only md:not-sr-only';
+    const held = row.status === 'assigned' && holderOf(row) !== null;
+
+    return (
+        <div className="flex items-center justify-end gap-1.5">
+            {row.status === 'available' && (
+                <Button
+                    size="sm"
+                    onClick={() => onAction('assign')}
+                    aria-label={`Assign ${row.asset_code}`}
+                >
+                    <HandHelping />
+                    <span className={label}>Assign</span>
+                </Button>
+            )}
+            {held && (
+                <>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onAction('transfer')}
+                        aria-label={`Transfer ${row.asset_code}`}
+                    >
+                        <ArrowLeftRight />
+                        <span className={label}>Transfer</span>
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onAction('return')}
+                        aria-label={`Return ${row.asset_code}`}
+                    >
+                        <Undo2 />
+                        <span className={label}>Return</span>
+                    </Button>
+                </>
+            )}
+            <Button
+                asChild
+                size="sm"
+                variant="ghost"
+                aria-label={`View ${row.asset_code}`}
+            >
+                <Link href={show(row.id)}>
+                    <Eye />
+                </Link>
+            </Button>
+        </div>
+    );
+}
+
 export default function Assets({
     assets,
     filters,
     options,
     scope,
     can,
+    today,
 }: Props) {
     const { url, props } = usePage();
     const dateFormat = props.app.dateFormat;
     const team = scope === 'team';
     const [adding, setAdding] = useState(false);
+    const [action, setAction] = useState<RowAction | null>(null);
+    const closeAction = () => setAction(null);
 
     const filtering =
         filters.search !== '' ||
@@ -176,7 +288,7 @@ export default function Assets({
                                 .join(' · ')}
                         </span>
                         {row.holder && (
-                            <span className="text-xs font-normal text-muted-foreground xl:hidden">
+                            <span className="text-xs font-normal text-muted-foreground lg:hidden">
                                 Held by {personLabel(row.holder)}
                             </span>
                         )}
@@ -217,16 +329,22 @@ export default function Assets({
         {
             key: 'holder',
             header: 'Held by',
-            className: 'hidden min-w-36 xl:table-cell',
+            className: 'hidden min-w-44 lg:table-cell',
             cell: (row) =>
                 row.holder ? (
-                    <div className="grid gap-0.5">
-                        <span>{row.holder.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                            {row.holder.code}
-                            {row.held_since &&
-                                ` · since ${formatDate(row.held_since, dateFormat)}`}
-                        </span>
+                    <div className="flex items-center gap-2.5">
+                        <Avatar
+                            name={row.holder.name}
+                            src={row.holder.photo_url}
+                        />
+                        <div className="grid min-w-0 gap-0.5">
+                            <span className="truncate">{row.holder.name}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {row.holder.code}
+                                {row.held_since &&
+                                    ` · since ${formatDate(row.held_since, dateFormat)}`}
+                            </span>
+                        </div>
                     </div>
                 ) : (
                     <span className="text-muted-foreground">–</span>
@@ -247,6 +365,29 @@ export default function Assets({
                               : formatMoney(row.cost),
                   },
               ]),
+        ...(can.hand_over
+            ? [
+                  {
+                      key: 'actions',
+                      header: <span className="sr-only">Actions</span>,
+                      className: 'text-right whitespace-nowrap',
+                      cell: (row: AssetRow) => (
+                          <RowActions
+                              row={row}
+                              onAction={(kind) => {
+                                  const holder = holderOf(row);
+
+                                  if (kind === 'assign') {
+                                      setAction({ kind, row });
+                                  } else if (holder) {
+                                      setAction({ kind, row, holder });
+                                  }
+                              }}
+                          />
+                      ),
+                  },
+              ]
+            : []),
     ];
 
     const filterSelect = (
@@ -375,10 +516,15 @@ export default function Assets({
                             ? 'No assets match these filters.'
                             : team
                               ? 'Nobody in your team holds a company asset right now.'
-                              : 'No assets yet. Add the first one to get started.'
+                              : 'No assets yet. Add your first asset to start tracking who has what.'
                     }
                     emptyAction={
-                        filtering ? (
+                        !filtering && can.create ? (
+                            <Button size="sm" onClick={() => setAdding(true)}>
+                                <Plus />
+                                Add asset
+                            </Button>
+                        ) : filtering ? (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -402,7 +548,35 @@ export default function Assets({
                 <AssetFormDialog
                     asset={null}
                     categories={options.categories}
+                    today={today}
                     onClose={() => setAdding(false)}
+                />
+            )}
+            {action?.kind === 'assign' && (
+                <AssignDialog
+                    key={`assign-${action.row.id}`}
+                    asset={action.row}
+                    today={today}
+                    onClose={closeAction}
+                />
+            )}
+            {action?.kind === 'transfer' && (
+                <TransferDialog
+                    key={`transfer-${action.holder.assignment_id}`}
+                    asset={action.row}
+                    holder={action.holder}
+                    today={today}
+                    onClose={closeAction}
+                />
+            )}
+            {action?.kind === 'return' && (
+                <ReturnDialog
+                    key={`return-${action.holder.assignment_id}`}
+                    asset={action.row}
+                    holder={action.holder}
+                    today={today}
+                    canRetire={can.retire}
+                    onClose={closeAction}
                 />
             )}
         </>

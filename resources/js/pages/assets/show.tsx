@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    ArrowLeftRight,
     HandHelping,
     Pencil,
     Trash2,
@@ -20,10 +21,17 @@ import { NoteDialog } from '@/components/assets/note-dialog';
 import { ReturnDialog } from '@/components/assets/return-dialog';
 import type { ReturnTarget } from '@/components/assets/return-dialog';
 import { StatusDialog } from '@/components/assets/status-dialog';
+import { TransferDialog } from '@/components/assets/transfer-dialog';
+import { Avatar } from '@/components/hrm/avatar';
 import { ConfirmDialog } from '@/components/hrm/confirm-dialog';
 import { PageHeader } from '@/components/hrm/page-header';
 import { Button } from '@/components/ui/button';
-import { assetConditionLabel, firstError, personLabel } from '@/lib/assets';
+import {
+    assetConditionLabel,
+    assetStatusLabel,
+    firstError,
+    personLabel,
+} from '@/lib/assets';
 import { formatDate } from '@/lib/format-date';
 import { index, show } from '@/routes/assets';
 
@@ -34,12 +42,13 @@ type Props = {
         cost_formatted: string | null;
         status: string;
     };
-    holder: ReturnTarget | null;
+    holder: (ReturnTarget & { photo_url: string | null }) | null;
     history: AssetHistoryRow[];
     can: {
         edit: boolean;
         assign: boolean;
         return: boolean;
+        transfer: boolean;
         status: boolean;
         delete: boolean;
         retire: boolean;
@@ -96,6 +105,10 @@ export default function AssetPage({
             ? { ...holder }
             : null,
     );
+    // Transfer works from a copy of the hand-over too, for the same reason.
+    const [transferring, setTransferring] = useState<
+        (ReturnTarget & { photo_url: string | null }) | null
+    >(null);
     const [noteRow, setNoteRow] = useState<AssetHistoryRow | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -164,22 +177,6 @@ export default function AssetPage({
                                     Edit
                                 </Button>
                             )}
-                            {can.assign && (
-                                <Button onClick={() => setDialog('assign')}>
-                                    <HandHelping />
-                                    Assign
-                                </Button>
-                            )}
-                            {can.return && (
-                                <Button
-                                    onClick={() =>
-                                        holder && setReturning({ ...holder })
-                                    }
-                                >
-                                    <Undo2 />
-                                    Return
-                                </Button>
-                            )}
                             {can.status && (
                                 <Button
                                     variant="outline"
@@ -202,6 +199,74 @@ export default function AssetPage({
                         </>
                     }
                 />
+
+                {/* What can happen to the asset now: the main actions, by its state. */}
+                <section
+                    aria-label="Who has it"
+                    className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-xs md:px-6"
+                >
+                    {holder ? (
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <Avatar
+                                name={holder.name}
+                                src={holder.photo_url}
+                                size="md"
+                            />
+                            <div className="grid min-w-0">
+                                <span className="text-xs text-muted-foreground">
+                                    With
+                                </span>
+                                <span className="truncate font-medium">
+                                    {personLabel(holder)}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                    since{' '}
+                                    {formatDate(holder.assigned_on, dateFormat)}
+                                </span>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="grid min-w-0 flex-1">
+                            <span className="font-medium">
+                                {asset.status === 'available'
+                                    ? 'Not with anyone'
+                                    : assetStatusLabel(asset.status)}
+                            </span>
+                            <span className="text-sm text-muted-foreground">
+                                {asset.status === 'available'
+                                    ? 'Ready to hand out. Assign it to give it to someone.'
+                                    : asset.status === 'in_repair'
+                                      ? 'Mark it available when it is back, then assign it.'
+                                      : 'Retired assets are not handed out.'}
+                            </span>
+                        </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                        {can.assign && (
+                            <Button onClick={() => setDialog('assign')}>
+                                <HandHelping />
+                                Assign
+                            </Button>
+                        )}
+                        {can.transfer && holder && (
+                            <Button
+                                onClick={() => setTransferring({ ...holder })}
+                            >
+                                <ArrowLeftRight />
+                                Transfer to someone else
+                            </Button>
+                        )}
+                        {can.return && holder && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setReturning({ ...holder })}
+                            >
+                                <Undo2 />
+                                Return
+                            </Button>
+                        )}
+                    </div>
+                </section>
 
                 <section
                     aria-label="Asset details"
@@ -301,6 +366,15 @@ export default function AssetPage({
                     today={today}
                     canRetire={can.retire}
                     onClose={() => setReturning(null)}
+                />
+            )}
+            {transferring && (
+                <TransferDialog
+                    key={transferring.assignment_id}
+                    asset={asset}
+                    holder={transferring}
+                    today={today}
+                    onClose={() => setTransferring(null)}
                 />
             )}
             {noteRow && (

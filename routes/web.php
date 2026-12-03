@@ -298,6 +298,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Assets: hand-overs (Admin, HR). No route edits an assignment's dates or holder, and none deletes one.
     Route::middleware('can:assets.assign')->prefix('assets')->name('assets.')->controller(AssignmentController::class)->group(function () {
         Route::post('{asset}/assign', 'assign')->whereNumber('asset')->name('assign');
+        // A return and a new hand-over in one step: the asset moves from its holder to someone else.
+        Route::post('{asset}/transfer', 'transfer')->whereNumber('asset')->name('transfer');
         Route::post('assignments/{assignment}/return', 'return')->whereNumber('assignment')->name('assignments.return');
         Route::patch('assignments/{assignment}/note', 'note')->whereNumber('assignment')->name('assignments.note');
     });
@@ -306,6 +308,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // the asset page (Admin, HR). Static `assets/...` paths come before `assets/{asset}`.
     Route::get('assets', [AssetController::class, 'index'])->name('assets.index');
     Route::get('assets/employee-options', [AssetController::class, 'employeeOptions'])->middleware('can:assets.assign')->name('assets.employee-options');
+    // The profile's "Give an asset" picker: the assets that can be handed out now (Admin, HR).
+    Route::get('assets/available-options', [AssetController::class, 'availableOptions'])->middleware('can:assets.assign')->name('assets.available-options');
     // The Assignments list (Admin, HR: all; Manager: their team, read-only; checked in the controller).
     Route::get('assets/assignments', [AssignmentController::class, 'index'])->name('assets.assignments.index');
     // The register import (template -> upload -> preview -> run) and export (Admin, HR).

@@ -67,7 +67,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *              history: the last 20 returned [same + returned_on, return_condition], can_assign} for whoever may open the
  *              profile (the person, employees.view-all, a manager for a direct report). `cost` comes only with
  *              assets.assign (the key is absent, not null, for everyone else); `can_assign` is always sent: true with
- *              assets.assign, false for everyone else.
+ *              assets.assign, false for everyone else. With assets.assign also: each row's `condition` (the asset's own,
+ *              for the Return and Transfer dialogs), `today` (the attendance day) and `can_retire` (assets.manage).
  *
  *   reviews    {closed: [{id, cycle, period {from, to}, final_score, label, reviewer, closed_on, url?}]} for whoever may open the profile:
  *              the person's CLOSED reviews, newest first. Never an open or skipped review, never a rating, comment, note or
@@ -489,7 +490,7 @@ class EmployeeProfileResource extends JsonResource
      * The Assets tab: what the person holds now and the last 20 returned (newest return first). `cost` (paisa) and the
      * link to the asset page and the assign action only with assets.assign.
      *
-     * @return array{holding: list<array<string, mixed>>, history: list<array<string, mixed>>, can_assign: bool}
+     * @return array{holding: list<array<string, mixed>>, history: list<array<string, mixed>>, can_assign: bool, today?: string, can_retire?: bool}
      */
     private function assets(): array
     {
@@ -508,6 +509,7 @@ class EmployeeProfileResource extends JsonResource
 
             if ($this->assign) {
                 $data['cost'] = $a->asset->cost === null ? null : (int) $a->asset->cost;
+                $data['condition'] = $a->asset->condition;
             }
 
             return $data;
@@ -530,6 +532,11 @@ class EmployeeProfileResource extends JsonResource
                 'return_condition' => $a->return_condition,
             ])->all()),
             'can_assign' => $this->assign,
+            // The "Give an asset", Return and Transfer dialogs (assets.assign only).
+            ...($this->assign ? [
+                'today' => app(AttendanceClock::class)->attendanceToday(),
+                'can_retire' => $this->viewer->can('assets.manage'),
+            ] : []),
         ];
     }
 
