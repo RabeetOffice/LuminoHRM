@@ -22,7 +22,7 @@ return [
         'date' => '2026-12-03',
         'title' => 'Company teams, designations and shifts set up',
         'changes' => [
-            ['improved', 'Departments are now Production, Australia, UK, Ireland, HR and IT. Production is one department again: its teams are shown by each person's manager (Usman heads Production; each team reports to its head).'],
+            ['improved', 'Departments are now Production, Australia, UK, Ireland, HR and IT. Production is one department again: its teams are shown by each person\'s manager (Usman heads Production; each team reports to its head).'],
             ['new', 'Designations with Junior, Sr. and Head versions: Developer, Designer, Content Writer, SEO, Video Editor, Social Media Marketing and Publisher in Production; Front Sales, Upseller, Project Manager, Vice President and Head of Sales in each sales department.'],
             ['new', 'Shifts: Production 10 AM - 7 PM, Australia 4 AM - 3 PM, UK & Ireland 1 PM - 10 PM, a 9 AM - 5:30 PM shift and a flexible work-from-home shift, each given to the right people. Attendance since the start is decided again with them.'],
         ],
