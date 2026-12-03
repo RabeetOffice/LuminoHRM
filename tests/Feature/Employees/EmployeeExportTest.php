@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 const EXP_HEADERS = [
     'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
-    'Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
+    'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
 ];
 
@@ -163,15 +163,15 @@ it('writes the template columns in the template order, and nothing else', functi
     $response = $this->actingAs($admin)->get('/employees/export')->assertOk();
     $sheet = expSheet($response);
 
-    expect($sheet->rangeToArray('A1:V1')[0])->toBe([...EXP_HEADERS, null]);
+    expect($sheet->rangeToArray('A1:W1')[0])->toBe([...EXP_HEADERS, null]);
     expect(expRows($response)[1])->toBe([
         'Ayesha', 'Khan', 'ayesha@corp.test', '0300-1234567', '1990-05-17', 'Female', '42201-1234567-1', 'Engineering', 'Lead',
-        'boss@corp.test', '2024-03-01', 'Part Time', 'Probation', '0042', 'LD-0042', '12 Garden Road',
+        'boss@corp.test', null, '2024-03-01', 'Part Time', 'Probation', '0042', 'LD-0042', '12 Garden Road',
         'Sara', '0300-7654321', 'Meezan', 'Ayesha Khan', '0012345678',
     ]);
 
     // Numbers that must stay text are text cells.
-    foreach (['D3', 'E3', 'G3', 'K3', 'N3', 'U3'] as $cell) {
+    foreach (['D3', 'E3', 'G3', 'L3', 'O3', 'V3'] as $cell) {
         expect($sheet->getCell($cell)->getDataType())->toBe(DataType::TYPE_STRING);
     }
 });
@@ -254,7 +254,7 @@ it('writes one audit entry with the count and filters and no row data', function
     expect($entry->causer_id)->toBe($admin->id);
     expect($entry->properties['rows'])->toBe(1);
     expect($entry->properties['filters'])->toBe(['search' => 'ada', 'department_id' => null, 'designation_id' => null, 'status' => 'active']);
-    expect($entry->properties['columns'])->toBe(21);
+    expect($entry->properties['columns'])->toBe(22);
     $json = json_encode($entry->properties);
     expect($json)->not->toContain('Lovelace')->not->toContain('ada@corp.test')->not->toContain('42201');
 });
@@ -270,7 +270,7 @@ it('re-imports its own export into an empty database as the same people', functi
     EmployeeContact::create(['employee_id' => $one->id, 'address' => '-1 Minus Street', 'emergency_name' => 'Kin', 'emergency_phone' => '+92 300 1111111']);
     EmployeeBankAccount::create(['employee_id' => $one->id, 'bank_name' => 'HBL', 'account_title' => 'Eve Ng', 'account_number' => '000123']);
 
-    $before = Employee::with(['contact', 'bankAccount', 'manager', 'department', 'designation'])->orderBy('email')->get()
+    $before = Employee::with(['contact', 'bankAccount', 'manager', 'secondManager', 'department', 'designation'])->orderBy('email')->get()
         ->map(fn (Employee $e) => expSnapshot($e))->all();
 
     $path = expPath($this->actingAs($admin)->get('/employees/export'));
@@ -295,7 +295,7 @@ it('re-imports its own export into an empty database as the same people', functi
 
     $this->actingAs($admin)->post('/employees/import/run', ['token' => $query['token']])->assertRedirect('/employees');
 
-    $after = Employee::with(['contact', 'bankAccount', 'manager', 'department', 'designation'])->orderBy('email')->get()
+    $after = Employee::with(['contact', 'bankAccount', 'manager', 'secondManager', 'department', 'designation'])->orderBy('email')->get()
         ->map(fn (Employee $e) => expSnapshot($e))->all();
     expect($after)->toBe($before);
 });
@@ -305,9 +305,22 @@ function expSnapshot(Employee $e): array
 {
     return [
         $e->first_name, $e->last_name, $e->email, $e->phone, $e->dob?->format('Y-m-d'), $e->gender, $e->cnic,
-        $e->department->name, $e->designation->name, $e->manager?->email, $e->joining_date->format('Y-m-d'),
+        $e->department->name, $e->designation->name, $e->manager?->email, $e->secondManager?->email, $e->joining_date->format('Y-m-d'),
         $e->employment_type, $e->status, $e->device_user_id, $e->employee_code,
         $e->contact?->address, $e->contact?->emergency_name, $e->contact?->emergency_phone,
         $e->bankAccount?->bank_name, $e->bankAccount?->account_title, $e->bankAccount?->account_number,
     ];
 }
+
+it('exports the second manager\'s email next to the manager\'s', function () {
+    $admin = userWithRole('admin');
+    $org = expOrg();
+    $boss = expPerson($org, ['email' => 'boss@corp.test', 'last_name' => 'Aaron']);
+    $boss2 = expPerson($org, ['email' => 'boss2@corp.test', 'last_name' => 'Abbas']);
+    expPerson($org, ['email' => 'ayesha@corp.test', 'last_name' => 'Khan', 'manager_id' => $boss->id, 'second_manager_id' => $boss2->id]);
+
+    $rows = expRows($this->actingAs($admin)->get('/employees/export')->assertOk());
+    $ayesha = collect($rows)->first(fn (array $row) => $row[2] === 'ayesha@corp.test');
+
+    expect([$ayesha[9], $ayesha[10]])->toBe(['boss@corp.test', 'boss2@corp.test']);
+});

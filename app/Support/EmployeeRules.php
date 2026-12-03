@@ -83,6 +83,9 @@ final class EmployeeRules
             'department_id' => ['bail', 'required', 'integer', 'exists:departments,id'],
             'designation_id' => ['bail', 'required', 'integer', 'exists:designations,id', $this->designationBelongsToDepartment()],
             'manager_id' => ['bail', 'nullable', 'integer', 'exists:employees,id', $this->managerIsAllowed($employee)],
+            // "Also reports to". Absent from the input means "leave as it is" (an import file of an older template has
+            // no such column); see secondManagerIsAllowed() for the rules on top of the first manager's.
+            'second_manager_id' => ['bail', 'sometimes', 'nullable', 'integer', 'exists:employees,id', $this->managerIsAllowed($employee, 'second_manager_id'), $this->secondManagerIsAllowed($employee)],
             'joining_date' => ['bail', 'required', 'date_format:Y-m-d'],
             'probation_end_date' => ['bail', 'nullable', 'date_format:Y-m-d', 'after:joining_date'],
             'employment_type' => ['required', 'string', Rule::in(config('hrm.employees.employment_types'))],
@@ -125,6 +128,7 @@ final class EmployeeRules
             'department_id' => 'department',
             'designation_id' => 'designation',
             'manager_id' => 'reporting manager',
+            'second_manager_id' => 'second manager',
             'joining_date' => 'joining date',
             'probation_end_date' => 'probation end date',
             'employment_type' => 'employment type',
@@ -232,10 +236,14 @@ final class EmployeeRules
         };
     }
 
-    /** Not the person themselves, no loop, and (when it changes) not someone who has left. */
-    private function managerIsAllowed(?Employee $employee): Closure
+    /**
+     * Not the person themselves, no loop (through either manager), and (when it changes) not someone who has left.
+     *
+     * @param  'manager_id'|'second_manager_id'  $field
+     */
+    private function managerIsAllowed(?Employee $employee, string $field = 'manager_id'): Closure
     {
-        return function (string $attribute, mixed $value, Closure $fail) use ($employee): void {
+        return function (string $attribute, mixed $value, Closure $fail) use ($employee, $field): void {
             $manager = (int) $value;
 
             if ($employee !== null) {
@@ -252,11 +260,43 @@ final class EmployeeRules
                 }
             }
 
-            $unchanged = $employee !== null && $employee->manager_id !== null && (int) $employee->manager_id === $manager;
+            $stored = $employee?->getAttribute($field);
+            $unchanged = $stored !== null && (int) $stored === $manager;
             $status = Employee::query()->whereKey($manager)->value('status');
 
             if (! $unchanged && in_array($status, ['resigned', 'terminated'], true)) {
                 $fail('This person has left the company and cannot be a manager.');
+            }
+        };
+    }
+
+    /**
+     * The second manager, on top of the first manager's rules: only next to a first manager, never the first manager
+     * again, and (when it changes) someone Active or on Probation (the people the picker offers).
+     */
+    private function secondManagerIsAllowed(?Employee $employee): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($employee): void {
+            $second = (int) $value;
+            $first = $this->input('manager_id');
+
+            if (! is_scalar($first) || (string) $first === '') {
+                $fail('Choose who this person reports to first, then a second manager.');
+
+                return;
+            }
+
+            if ((int) $first === $second) {
+                $fail('The second manager must be someone other than the first.');
+
+                return;
+            }
+
+            $unchanged = $employee?->second_manager_id !== null && (int) $employee->second_manager_id === $second;
+            $status = Employee::query()->whereKey($second)->value('status');
+
+            if (! $unchanged && ! in_array($status, ['active', 'probation'], true)) {
+                $fail('The second manager must be Active or on Probation.');
             }
         };
     }

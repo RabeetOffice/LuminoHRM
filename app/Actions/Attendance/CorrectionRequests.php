@@ -99,8 +99,9 @@ class CorrectionRequests
         });
 
         $correction->setRelation('employee', $employee);
+        // The managers (first and second: either may decide) when it waits for them, else every HR approver.
         $approvers = $this->routing->stage($correction) === CorrectionRouting::STAGE_MANAGER
-            ? collect([$this->routing->managerApprover($employee)])
+            ? $this->routing->managerApprovers($employee)
             : $this->routing->hrApprovers($employee);
 
         foreach ($approvers as $approver) {

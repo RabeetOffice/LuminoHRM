@@ -59,7 +59,7 @@ class CorrectionController extends Controller
 
         $paginator = $scoped()
             ->whereIn('status', self::TABS[$tab])
-            ->with(['employee:id,employee_code,first_name,last_name,manager_id', 'managerDecider:id,name', 'hrDecider:id,name'])
+            ->with(['employee:id,employee_code,first_name,last_name,manager_id,second_manager_id', 'managerDecider:id,name', 'hrDecider:id,name'])
             ->orderBy($tab === 'pending' ? 'date' : 'updated_at', $tab === 'pending' ? 'asc' : 'desc')
             ->orderBy('id')
             ->paginate($perPage, ['*'], 'page', ListQuery::page($request, 'page'));
@@ -243,8 +243,11 @@ class CorrectionController extends Controller
             'reason' => $c->reason,
             'status' => $c->status,
             'stage' => $stage,
-            // Who the request waits for at the manager step (a changed or disabled manager moves it on by itself).
-            'manager_name' => $stage === CorrectionRouting::STAGE_MANAGER ? $this->routing->managerApprover($c->employee)?->name : null,
+            // Who the request waits for at the manager step (a changed or disabled manager moves it on by itself): either
+            // manager may decide, so both are named ("Sara or Ali").
+            'manager_name' => $stage === CorrectionRouting::STAGE_MANAGER
+                ? (implode(' or ', array_map(fn (User $m) => $m->name, $this->routing->managerApprovers($c->employee))) ?: null)
+                : null,
             'manager_note' => $managerNote,
             'hr_note' => $c->hr_id !== null ? $c->decision_note : null,
             'manager_decider' => $c->managerDecider?->name,

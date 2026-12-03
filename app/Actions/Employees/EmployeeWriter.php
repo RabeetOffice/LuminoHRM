@@ -25,6 +25,7 @@ use Illuminate\Validation\ValidationException;
  *
  * The data shape every action accepts (flat keys, all optional unless the form requires them):
  *   employee: first_name, last_name, email, phone, dob, gender, cnic, department_id, designation_id, manager_id,
+ *             second_manager_id,
  *             joining_date, probation_end_date, employment_type, status, device_user_id, employee_code (Admin only),
  *             shift_id (null = the default shift), attendance_exempt, portal_punch
  *   login:    role
@@ -36,7 +37,7 @@ class EmployeeWriter
     /** Columns of `employees` the form writes (never photo_path or last_working_day). */
     public const EMPLOYEE_FIELDS = [
         'employee_code', 'device_user_id', 'first_name', 'last_name', 'email', 'phone', 'dob', 'gender', 'cnic',
-        'department_id', 'designation_id', 'manager_id', 'joining_date', 'probation_end_date', 'employment_type', 'status',
+        'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date', 'employment_type', 'status',
         'shift_id', 'attendance_exempt', 'portal_punch',
     ];
 
@@ -142,8 +143,12 @@ class EmployeeWriter
         return $value === '' ? null : $value;
     }
 
-    /** Refuses a manager that does not exist or would make the reporting line loop back on itself. */
-    public function assertManager(?int $employeeId, mixed $managerId): void
+    /**
+     * Refuses a manager that does not exist or would make the reporting line loop back on itself.
+     *
+     * @param  'manager_id'|'second_manager_id'  $field
+     */
+    public function assertManager(?int $employeeId, mixed $managerId, string $field = 'manager_id'): void
     {
         if ($managerId === null) {
             return;
@@ -152,11 +157,30 @@ class EmployeeWriter
         $managerId = (int) $managerId;
 
         if (! Employee::query()->whereKey($managerId)->exists()) {
-            throw ValidationException::withMessages(['manager_id' => 'Choose an existing employee as the manager.']);
+            throw ValidationException::withMessages([$field => 'Choose an existing employee as the manager.']);
         }
 
         if ($employeeId !== null && ManagerLoop::wouldCreateCycle($employeeId, $managerId)) {
-            throw ValidationException::withMessages(['manager_id' => 'This would make the reporting line loop back on itself.']);
+            throw ValidationException::withMessages([$field => 'This would make the reporting line loop back on itself.']);
+        }
+    }
+
+    /**
+     * Refuses a second manager without a first one, or the same person twice (the validation says so first; this is
+     * the last check before the row is written, for callers that skip the form).
+     */
+    public function assertSecondManager(mixed $managerId, mixed $secondManagerId): void
+    {
+        if ($secondManagerId === null) {
+            return;
+        }
+
+        if ($managerId === null) {
+            throw ValidationException::withMessages(['second_manager_id' => 'Choose who this person reports to first, then a second manager.']);
+        }
+
+        if ((int) $managerId === (int) $secondManagerId) {
+            throw ValidationException::withMessages(['second_manager_id' => 'The second manager must be someone other than the first.']);
         }
     }
 

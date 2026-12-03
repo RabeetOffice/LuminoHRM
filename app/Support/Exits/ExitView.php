@@ -5,6 +5,7 @@ namespace App\Support\Exits;
 use App\Actions\Exits\CancelExit;
 use App\Actions\Exits\ChangeExitLastDay;
 use App\Actions\Exits\ExitGuards;
+use App\Models\Employee;
 use App\Models\FinalSettlement;
 use App\Models\FinalSettlementLine;
 use App\Models\Resignation;
@@ -40,7 +41,7 @@ final class ExitView
      */
     public static function for(User $user, Resignation $resignation): array
     {
-        $resignation->loadMissing(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name']);
+        $resignation->loadMissing(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name', 'employee.secondManager:id,first_name,last_name']);
         $routing = new ExitRouting;
         $routing->prime([$resignation]);
 
@@ -142,7 +143,7 @@ final class ExitView
                 'name' => $employee->full_name,
                 'department' => $employee->department?->label(),
                 'designation' => $employee->designation?->name,
-                'manager' => $employee->manager?->full_name,
+                'manager' => self::managerNames($employee),
                 'status' => $employee->status,
             ],
             'type' => $resignation->type,
@@ -195,6 +196,14 @@ final class ExitView
         };
     }
 
+    /** The person's managers, "Sara Khan or Ali Raza" when there is a second one (either may decide), or null. */
+    private static function managerNames(Employee $employee): ?string
+    {
+        $names = array_values(array_filter([$employee->manager?->full_name, $employee->secondManager?->full_name]));
+
+        return $names === [] ? null : implode(' or ', $names);
+    }
+
     /**
      * The flow: submitted, the manager step, the HR step. Each step has a state: done, current, skipped, pending, rejected,
      * withdrawn or cancelled-over (n/a).
@@ -209,7 +218,7 @@ final class ExitView
         $day = fn ($at) => self::day($at);
         $employee = $resignation->employee;
         $status = $resignation->status;
-        $managerName = $employee->manager?->full_name;
+        $managerName = self::managerNames($employee);
 
         $steps = [[
             'key' => 'submitted',

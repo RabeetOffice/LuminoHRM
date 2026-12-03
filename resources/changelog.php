@@ -18,6 +18,17 @@
 
 return [
     [
+        'version' => '1.5.0',
+        'date' => '2026-12-03',
+        'title' => 'Two managers per person and a searchable designation list',
+        'changes' => [
+            ['new', 'Also reports to: a person can report to two people (for example their team head and the head of Production). Both see the person in their team, both get the leave and correction requests, and either one can approve; the first decision counts. Performance reviews stay with the first manager.'],
+            ['new', 'The employee import and export have an optional Second Manager Email column. Older files still work.'],
+            ['improved', 'Designation on the employee form is searchable, also finds similar names ("devloper" finds Developer), and can create a missing designation on the spot.'],
+            ['improved', 'Suhaib heads Video Editing and Dua heads Design. Each Production team reports to its head and to Usman.'],
+        ],
+    ],
+    [
         'version' => '1.4.1',
         'date' => '2026-12-03',
         'title' => 'Company teams, designations and shifts set up',

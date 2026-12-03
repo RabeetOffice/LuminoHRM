@@ -20,6 +20,10 @@ type Props = {
     onChange: (manager: ManagerOption | null) => void;
     /** The employee being edited: they and everyone below them are never offered (that would be a loop). */
     excludeId?: number | null;
+    /** People never offered here though the server lists them (the "Also reports to" field hides the first manager). */
+    hideIds?: number[];
+    /** The clear button's label for screen readers. */
+    clearLabel?: string;
     error?: string;
     'aria-describedby'?: string;
 };
@@ -36,6 +40,8 @@ export function ManagerPicker({
     value,
     onChange,
     excludeId,
+    hideIds,
+    clearLabel = 'Remove the reporting manager',
     error,
     'aria-describedby': describedBy,
 }: Props) {
@@ -100,6 +106,10 @@ export function ManagerPicker({
         };
     }, [open, query, excludeId]);
 
+    const shownOptions = hideIds?.length
+        ? options.filter((option) => !hideIds.includes(option.id))
+        : options;
+
     const choose = (manager: ManagerOption) => {
         onChange(manager);
         setOpen(false);
@@ -110,15 +120,17 @@ export function ManagerPicker({
         if (event.key === 'ArrowDown') {
             event.preventDefault();
             setOpen(true);
-            setActive((i) => Math.min(i + 1, Math.max(options.length - 1, 0)));
+            setActive((i) =>
+                Math.min(i + 1, Math.max(shownOptions.length - 1, 0)),
+            );
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
             setActive((i) => Math.max(i - 1, 0));
         } else if (event.key === 'Enter' && open) {
             event.preventDefault();
 
-            if (options[active]) {
-                choose(options[active]);
+            if (shownOptions[active]) {
+                choose(shownOptions[active]);
             }
         } else if (event.key === 'Escape' && open) {
             event.preventDefault();
@@ -133,7 +145,7 @@ export function ManagerPicker({
         ? 'Searching...'
         : failed
           ? 'Could not load people. Try again.'
-          : options.length === 0
+          : shownOptions.length === 0
             ? 'No one found.'
             : '';
 
@@ -158,8 +170,8 @@ export function ManagerPicker({
                     aria-controls={listId}
                     aria-autocomplete="list"
                     aria-activedescendant={
-                        open && options[active]
-                            ? `${listId}-${options[active].id}`
+                        open && shownOptions[active]
+                            ? `${listId}-${shownOptions[active].id}`
                             : undefined
                     }
                     aria-invalid={error ? true : undefined}
@@ -183,7 +195,7 @@ export function ManagerPicker({
                         variant="ghost"
                         size="icon"
                         className="size-9 shrink-0"
-                        aria-label="Remove the reporting manager"
+                        aria-label={clearLabel}
                         onClick={() => {
                             onChange(null);
                             setQuery('');
@@ -200,7 +212,7 @@ export function ManagerPicker({
                     aria-label="Reporting managers"
                     className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
                 >
-                    {options.map((option, index) => (
+                    {shownOptions.map((option, index) => (
                         <li
                             key={option.id}
                             id={`${listId}-${option.id}`}

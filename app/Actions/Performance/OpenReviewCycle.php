@@ -153,7 +153,8 @@ class OpenReviewCycle
 
     /**
      * Creates one person's review in $cycle with the frozen copy of $kpis (in the order given: designation ones first). The
-     * reviewer is the person's manager now, never the person themselves; none means HR. The caller holds the cycle lock.
+     * reviewer is the person's manager now (the first manager only: a second manager never rates, so a review has one
+     * manager rating; see ReviewAccess), never the person themselves; none means HR. The caller holds the cycle lock.
      *
      * @param  Collection<int, Kpi>  $kpis
      */

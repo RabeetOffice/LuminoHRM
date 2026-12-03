@@ -36,6 +36,7 @@ final class EmployeesExport implements FromQuery, WithCustomValueBinder, WithEve
             'department.parent:id,name',
             'designation:id,name',
             'manager:id,email',
+            'secondManager:id,email',
             'contact',
             'bankAccount',
         ]);
@@ -69,6 +70,7 @@ final class EmployeesExport implements FromQuery, WithCustomValueBinder, WithEve
             'department' => $row->department?->label(),
             'designation' => $row->designation?->name,
             'manager_email' => $row->manager?->email,
+            'second_manager_email' => $row->secondManager?->email,
             'joining_date' => $row->joining_date->format('Y-m-d'),
             'employment_type' => EmployeeSheet::enumLabel($row->employment_type),
             'status' => EmployeeSheet::enumLabel($row->status),

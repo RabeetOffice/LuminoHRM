@@ -250,8 +250,8 @@ class EmployeeController extends Controller
     }
 
     /**
-     * Search for the "Reports to" picker: at most 20 people who are active or on probation, never the employee being
-     * edited or anyone below them (that would be a loop). Only id, name, code and designation leave the server.
+     * Search for the "Reports to" and "Also reports to" pickers: at most 20 people who are active or on probation, never
+     * the employee being edited or anyone below them through either manager (that would be a loop). Only id, name, code and designation leave the server.
      */
     public function managerOptions(Request $request): JsonResponse
     {
@@ -304,11 +304,12 @@ class EmployeeController extends Controller
             $roleChoices[] = $currentRole;
         }
 
-        $employee?->loadMissing('contact', 'bankAccount', 'manager.designation');
+        $employee?->loadMissing('contact', 'bankAccount', 'manager.designation', 'secondManager.designation');
 
         return Inertia::render('employees/form', [
             'employee' => $employee === null ? null : $this->formEmployee($employee, $account, $currentRole),
             'manager' => $employee?->manager === null ? null : $this->managerOption($employee->manager),
+            'secondManager' => $employee?->secondManager === null ? null : $this->managerOption($employee->secondManager),
             'departments' => Department::options(),
             'designations' => Designation::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'department_id'])->all(),
             // Shift choices: the default first ("no shift of their own" means the default), then by name.
@@ -329,7 +330,12 @@ class EmployeeController extends Controller
             'documents' => $employee === null ? [] : EmployeeFiles::documentItems($employee),
             'documentTypes' => config('hrm.employees.document_types'),
             // edit: false when the record belongs to an Admin or HR login and the viewer is not an Admin (the server refuses the save too).
-            'can' => ['editCode' => $user->hasRole('admin'), 'edit' => EmployeeRoles::mayTouchAccount($user, $account)],
+            // createDesignation: the designation picker offers "Create ... in <department>" (the same right as Organization).
+            'can' => [
+                'editCode' => $user->hasRole('admin'),
+                'edit' => EmployeeRoles::mayTouchAccount($user, $account),
+                'createDesignation' => $user->can('org.manage'),
+            ],
         ]);
     }
 
@@ -353,6 +359,7 @@ class EmployeeController extends Controller
             'department_id' => $employee->department_id,
             'designation_id' => $employee->designation_id,
             'manager_id' => $employee->manager_id,
+            'second_manager_id' => $employee->second_manager_id,
             'joining_date' => $employee->joining_date->format('Y-m-d'),
             'probation_end_date' => $employee->probation_end_date?->format('Y-m-d'),
             'employment_type' => $employee->employment_type,

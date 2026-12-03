@@ -18,9 +18,11 @@ use Throwable;
  *
  * Each row is turned into the employee form's data and validated with the form's own rules (EmployeeRules, import
  * flavour: any configured status), then the file-wide checks run: duplicates inside the file (email, CNIC, employee
- * code, machine user ID: both rows get the error), the department and designation by name, the manager (an existing
- * Active/Probation employee, or another row of the file), reporting loops among the rows, and the login rule that a
- * non-Admin may not link an existing Admin or HR account.
+ * code, machine user ID: both rows get the error), the department and designation by name, the manager and the
+ * optional second manager (each an existing Active/Probation employee, or another row of the file; the second needs a
+ * first and must be someone else), reporting loops among the rows (through either manager), and the login rule that a
+ * non-Admin may not link an existing Admin or HR account. A file without the Second Manager Email column (an older
+ * template) imports as before, with no second manager.
  *
  * Rows only create people, so a new row can never be the manager of an existing employee: a loop can only form among
  * the rows themselves.
@@ -50,6 +52,7 @@ final class EmployeeImportValidator
         'department_id' => 'department',
         'designation_id' => 'designation',
         'manager_id' => 'manager_email',
+        'second_manager_id' => 'second_manager_email',
     ];
 
     /** @var array<string, int> */
@@ -66,7 +69,7 @@ final class EmployeeImportValidator
 
     /**
      * @param  list<array{line: int, cells: array<string, mixed>}>  $rows
-     * @return list<array{line: int, display: array<string, string>, errors: list<string>, data: array<string, mixed>, manager_line: int|null}>
+     * @return list<array{line: int, display: array<string, string>, errors: list<string>, data: array<string, mixed>, manager_line: int|null, second_manager_line: int|null}>
      */
     public function check(array $rows, User $by): array
     {
@@ -85,7 +88,7 @@ final class EmployeeImportValidator
         }
 
         foreach ($checked as $index => $row) {
-            $checked[$index] = $this->resolveManager($row, $checked, $lines);
+            $checked[$index] = $this->resolveSecondManager($this->resolveManager($row, $checked, $lines), $checked, $lines);
         }
 
         foreach ($checked as $index => $row) {
@@ -101,6 +104,7 @@ final class EmployeeImportValidator
             'errors' => array_values(array_unique($row['errors'])),
             'data' => $row['data'],
             'manager_line' => $row['manager_line'],
+            'second_manager_line' => $row['second_manager_line'],
         ], $checked);
     }
 
@@ -149,7 +153,7 @@ final class EmployeeImportValidator
      * The row as the employee form's data, plus the errors found while reading its cells.
      *
      * @param  array{line: int, cells: array<string, mixed>}  $row
-     * @return array{line: int, display: array<string, string>, errors: list<string>, data: array<string, mixed>, manager_line: int|null, manager_email: string|null, skip: list<string>}
+     * @return array{line: int, display: array<string, string>, errors: list<string>, data: array<string, mixed>, manager_line: int|null, manager_email: string|null, second_manager_line: int|null, second_manager_email: string|null, skip: list<string>}
      */
     private function normalise(array $row, bool $isAdmin): array
     {
@@ -231,6 +235,8 @@ final class EmployeeImportValidator
 
         $managerEmail = self::text($cells['manager_email'] ?? null);
         $data['manager_id'] = null;
+        $secondEmail = self::text($cells['second_manager_email'] ?? null);
+        $data['second_manager_id'] = null;
 
         $status = $data['status'];
 
@@ -241,7 +247,7 @@ final class EmployeeImportValidator
                 'email' => self::shown($data['email'] ?? ''),
                 'department' => self::shown($department ?? ''),
                 'designation' => self::shown($designation ?? ''),
-                'manager' => self::shown($managerEmail ?? ''),
+                'manager' => self::shown(implode(', ', array_filter([$managerEmail, $secondEmail]))),
                 'status' => is_string($status) && in_array($status, EmployeeSheet::enumValues('status'), true)
                     ? EmployeeSheet::enumLabel($status)
                     : self::shown(self::text($cells['status'] ?? null) ?? ''),
@@ -250,6 +256,8 @@ final class EmployeeImportValidator
             'data' => $data,
             'manager_line' => null,
             'manager_email' => $managerEmail === null ? null : mb_strtolower($managerEmail),
+            'second_manager_line' => null,
+            'second_manager_email' => $secondEmail === null ? null : mb_strtolower($secondEmail),
             'skip' => $skip,
         ];
     }
@@ -267,11 +275,89 @@ final class EmployeeImportValidator
         $email = $row['manager_email'];
         unset($row['manager_email']);
 
+        return $email === null ? $row : $this->resolve($row, $all, $lines, $email, 'manager_id', 'manager_line', 'manager');
+    }
+
+    /**
+     * Sets second_manager_id or second_manager_line like the first manager, after its own checks: a second manager only
+     * next to a first one, and never the first one again. Call it after resolveManager().
+     *
+     * @param  array<string, mixed>  $row
+     * @param  list<array<string, mixed>>  $all
+     * @param  array<string, int>  $lines  email => index in $all
+     * @return array<string, mixed>
+     */
+    private function resolveSecondManager(array $row, array $all, array $lines): array
+    {
+        $email = $row['second_manager_email'];
+        unset($row['second_manager_email']);
+        // The form's rule needs the first manager's id, which a row-manager only gets when saved: checked here instead.
+        $row['skip'][] = 'second_manager_id';
+
         if ($email === null) {
             return $row;
         }
 
-        $row['skip'][] = 'manager_id';
+        $first = $this->firstManagerEmail($row, $all);
+
+        if ($first === null) {
+            $row['errors'][] = 'Second Manager Email needs a Manager Email too.';
+
+            return $row;
+        }
+
+        if ($first === $email) {
+            $row['errors'][] = 'The second manager must be someone other than the manager.';
+
+            return $row;
+        }
+
+        return $this->resolve($row, $all, $lines, $email, 'second_manager_id', 'second_manager_line', 'second manager');
+    }
+
+    /**
+     * The first manager's email as resolveManager() read it (from the row it names, or the existing employee), or null.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  list<array<string, mixed>>  $all
+     */
+    private function firstManagerEmail(array $row, array $all): ?string
+    {
+        if ($row['manager_line'] !== null) {
+            foreach ($all as $other) {
+                if ($other['line'] === $row['manager_line']) {
+                    $email = $other['data']['email'] ?? null;
+
+                    return is_string($email) ? $email : null;
+                }
+            }
+        }
+
+        if ($row['data']['manager_id'] !== null) {
+            foreach ($this->managers as $email => $found) {
+                if ($found !== null && (int) $found['id'] === (int) $row['data']['manager_id']) {
+                    return $email;
+                }
+            }
+        }
+
+        // A Manager Email that did not resolve already has its own error; treat it as given.
+        return in_array('manager_id', $row['skip'], true) ? '' : null;
+    }
+
+    /**
+     * One manager column: the row it names ($lineKey) or the existing Active/Probation employee ($field), or an error.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  list<array<string, mixed>>  $all
+     * @param  array<string, int>  $lines  email => index in $all
+     * @param  'manager_id'|'second_manager_id'  $field
+     * @return array<string, mixed>
+     */
+    private function resolve(array $row, array $all, array $lines, string $email, string $field, string $lineKey, string $who): array
+    {
+        $column = EmployeeSheet::label($field === 'manager_id' ? 'manager_email' : 'second_manager_email');
+        $row['skip'][] = $field;
 
         if ($email === ($row['data']['email'] ?? null)) {
             $row['errors'][] = 'A person cannot be their own manager.';
@@ -281,11 +367,11 @@ final class EmployeeImportValidator
 
         if (isset($lines[$email])) {
             $manager = $all[$lines[$email]];
-            $row['manager_line'] = $manager['line'];
+            $row[$lineKey] = $manager['line'];
 
             if (in_array($manager['data']['status'], EmployeeSheet::enumValues('status'), true)
                 && ! in_array($manager['data']['status'], ['active', 'probation'], true)) {
-                $row['errors'][] = "The manager in row {$manager['line']} is not Active or on Probation.";
+                $row['errors'][] = "The {$who} in row {$manager['line']} is not Active or on Probation.";
             }
 
             return $row;
@@ -297,12 +383,15 @@ final class EmployeeImportValidator
             ?->only(['id', 'status']);
 
         if ($existing === null) {
-            $row['errors'][] = 'Manager Email "'.self::shown($email).'" does not match an existing employee or another row in this file.';
+            $row['errors'][] = $column.' "'.self::shown($email).'" does not match an existing employee or another row in this file.';
         } elseif (! in_array($existing['status'], ['active', 'probation'], true)) {
-            $row['errors'][] = 'The manager '.self::shown($email).' is not Active or on Probation.';
+            $row['errors'][] = 'The '.$who.' '.self::shown($email).' is not Active or on Probation.';
         } else {
-            $row['data']['manager_id'] = (int) $existing['id'];
-            $row['skip'] = array_values(array_diff($row['skip'], ['manager_id']));
+            $row['data'][$field] = (int) $existing['id'];
+
+            if ($field === 'manager_id') {
+                $row['skip'] = array_values(array_diff($row['skip'], ['manager_id']));
+            }
         }
 
         return $row;
@@ -377,7 +466,8 @@ final class EmployeeImportValidator
     }
 
     /**
-     * Rows whose managers (in this file) lead back to themselves: every row of the loop gets the error.
+     * Rows whose managers (in this file, first or second) lead back to themselves: every row of the loop gets the error.
+     * A depth-first walk over both manager lines; a row met again while still on the walk closes a loop.
      *
      * @param  list<array<string, mixed>>  $rows
      */
@@ -388,29 +478,42 @@ final class EmployeeImportValidator
             $byLine[$row['line']] ??= $index;
         }
 
-        $done = [];
+        $state = []; // line => 1 on the current walk, 2 done
+        $messages = [];
 
-        foreach ($rows as $start => $row) {
-            $path = [];
-            $line = $row['line'];
+        $walk = function (int $line, array $path) use (&$walk, &$state, &$messages, $rows, $byLine): void {
+            $state[$line] = 1;
+            $path[] = $line;
+            $row = $rows[$byLine[$line]];
 
-            while ($line !== null && ! isset($done[$line]) && ! in_array($line, $path, true)) {
-                $path[] = $line;
-                $line = $rows[$byLine[$line]]['manager_line'];
-            }
+            foreach ([$row['manager_line'], $row['second_manager_line']] as $up) {
+                if ($up === null || ! isset($byLine[$up])) {
+                    continue;
+                }
 
-            if ($line !== null && in_array($line, $path, true)) {
-                $loop = array_slice($path, (int) array_search($line, $path, true));
-                sort($loop);
-                $message = 'The reporting lines of rows '.implode(', ', $loop).' loop back on themselves.';
-
-                foreach ($loop as $member) {
-                    $rows[$byLine[$member]]['errors'][] = $message;
+                if (($state[$up] ?? 0) === 1) {
+                    $loop = array_slice($path, (int) array_search($up, $path, true));
+                    sort($loop);
+                    $messages[implode(',', $loop)] = $loop;
+                } elseif (($state[$up] ?? 0) === 0) {
+                    $walk($up, $path);
                 }
             }
 
-            foreach ($path as $visited) {
-                $done[$visited] = true;
+            $state[$line] = 2;
+        };
+
+        foreach ($rows as $row) {
+            if (($state[$row['line']] ?? 0) === 0) {
+                $walk($row['line'], []);
+            }
+        }
+
+        foreach ($messages as $loop) {
+            $message = 'The reporting lines of rows '.implode(', ', $loop).' loop back on themselves.';
+
+            foreach ($loop as $member) {
+                $rows[$byLine[$member]]['errors'][] = $message;
             }
         }
     }

@@ -13,10 +13,12 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Who decides a correction request, at which step, and who may see it.
  *
- * Steps: the reporting manager first, then HR (attendance.edit). The manager step is skipped (the request waits for
- * HR straight away) when the employee has no manager, the manager has no login or a disabled one, the manager's login
- * is the requester's own, the manager may not open the screen (no attendance.view-team), or the manager holds
- * attendance.edit themselves. In that last case the manager decides once, as HR: one person never approves the same
+ * Steps: the reporting manager first, then HR (attendance.edit). "The manager" is either of the employee's managers
+ * (manager_id and the optional second_manager_id): each one whose login passes the rules below may decide, the first
+ * decision completes the step, and both are mailed a new request. The manager step is skipped (the request waits for
+ * HR straight away) when neither qualifies: the employee has no manager, the manager has no login or a disabled one,
+ * the manager's login is the requester's own, the manager may not open the screen (no attendance.view-team), or the
+ * manager holds attendance.edit themselves. In that last case the manager decides once, as HR: one person never approves the same
  * request at both steps.
  *
  * HR's decision needs, on top of attendance.edit, the same "may correct this record" rule as the Daily screen
@@ -42,16 +44,49 @@ class CorrectionRouting
     /** @var array<int, true>|null employee ids whose login is Admin or HR, loaded once per instance */
     private ?array $privileged = null;
 
-    /** The login that decides the manager step for this employee, or null when that step is skipped. */
-    public function managerApprover(Employee $employee): ?User
+    /**
+     * The logins that may decide the manager step for this employee, first manager first: each of the employee's
+     * managers (first and second, Employee::managerIds) whose login passes the rules of the class comment. Empty when
+     * the step is skipped. Either may decide; the first decision completes the step.
+     *
+     * @return list<User>
+     */
+    public function managerApprovers(Employee $employee): array
     {
-        $managerId = $employee->manager_id;
+        $approvers = [];
 
-        if ($managerId === null || (int) $managerId === (int) $employee->id) {
-            return null;
+        foreach ($employee->managerIds() as $managerId) {
+            $user = $this->managerLogin($employee, $managerId);
+
+            if ($user !== null && ! in_array($user->id, array_map(fn (User $u) => $u->id, $approvers), true)) {
+                $approvers[] = $user;
+            }
         }
 
-        $managerId = (int) $managerId;
+        return $approvers;
+    }
+
+    /** The first login of managerApprovers() (for a name to show), or null when the manager step is skipped. */
+    public function managerApprover(Employee $employee): ?User
+    {
+        return $this->managerApprovers($employee)[0] ?? null;
+    }
+
+    /** Whether $user is one of the logins that may decide this employee's manager step (managerApprovers). */
+    public function isManagerApprover(User $user, Employee $employee): bool
+    {
+        foreach ($this->managerApprovers($employee) as $approver) {
+            if ($approver->is($user)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** One manager's login when it may decide the manager step (see the class comment), else null. */
+    private function managerLogin(Employee $employee, int $managerId): ?User
+    {
         $user = array_key_exists($managerId, $this->logins)
             ? $this->logins[$managerId]
             : ($this->logins[$managerId] = User::query()->where('employee_id', $managerId)->first());
@@ -71,7 +106,7 @@ class CorrectionRouting
     public function stage(AttendanceCorrection $correction): ?string
     {
         return match ($correction->status) {
-            'pending' => $this->managerApprover($correction->employee) !== null ? self::STAGE_MANAGER : self::STAGE_HR,
+            'pending' => $this->managerApprovers($correction->employee) !== [] ? self::STAGE_MANAGER : self::STAGE_HR,
             'manager_approved' => self::STAGE_HR,
             default => null,
         };
@@ -98,7 +133,7 @@ class CorrectionRouting
     }
 
     /**
-     * Whether the user is one of this request's deciders at all (the routed manager now, the manager who decided, or
+     * Whether the user is one of this request's deciders at all (a routed manager now, the manager who decided, or
      * someone who may decide as HR), whatever its state. Anyone else gets 403 before any "already decided" message.
      */
     public function isApprover(User $user, AttendanceCorrection $correction): bool
@@ -108,7 +143,7 @@ class CorrectionRouting
         }
 
         return ($correction->manager_id !== null && (int) $correction->manager_id === (int) $user->id)
-            || ($this->managerApprover($correction->employee)?->is($user) ?? false)
+            || $this->isManagerApprover($user, $correction->employee)
             || $this->mayDecideAsHr($user, $correction);
     }
 
@@ -124,7 +159,7 @@ class CorrectionRouting
 
         $stage = $this->stage($correction);
 
-        if ($stage === self::STAGE_MANAGER && ($this->managerApprover($correction->employee)?->is($user) ?? false)) {
+        if ($stage === self::STAGE_MANAGER && $this->isManagerApprover($user, $correction->employee)) {
             return self::STAGE_MANAGER;
         }
 

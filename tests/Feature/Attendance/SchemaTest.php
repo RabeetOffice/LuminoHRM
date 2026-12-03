@@ -573,9 +573,9 @@ it('shows the shift to every viewer of the employment group and the exempt flag 
         ->and($asManager)->toMatchArray(['shift' => 'General', 'shift_is_default' => true])
         ->and($asManager)->not->toHaveKey('attendance_exempt')
         ->and($ownAsManager)->not->toHaveKey('attendance_exempt')
-        // Exactly the Phase 2 employment keys plus the shift name and its default flag: nothing restricted.
+        // Exactly the Phase 2 employment keys (and the second manager) plus the shift name and its default flag: nothing restricted.
         ->and(array_keys($asManager))->toBe([
-            'department', 'designation', 'manager', 'joining_date', 'probation_end_date', 'employment_type', 'status',
+            'department', 'designation', 'manager', 'second_manager', 'joining_date', 'probation_end_date', 'employment_type', 'status',
             'last_working_day', 'reports', 'shift', 'shift_is_default',
         ]);
 

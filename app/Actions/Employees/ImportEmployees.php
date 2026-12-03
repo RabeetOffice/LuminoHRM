@@ -20,7 +20,7 @@ use InvalidArgumentException;
  *   random 64-character secret and gives that hash to every login it creates (bcrypt at 12 rounds costs ~0.2 s, so a
  *   hash per row would make 2,000 rows take minutes); the secret itself is dropped at once, never stored, logged or
  *   returned, so nobody can sign in with it and each person still sets their own password through the link.
- * - Rows are saved in dependency order: a row whose manager is another row is saved after that row.
+ * - Rows are saved in dependency order: a row whose manager (first or second) is another row is saved after that row.
  * - Codes: a code from the file (Admin only; the checks refuse it for anyone else) is kept; blank ones are numbered in
  *   FILE order from the next free code, skipping codes the file itself uses.
  * - Inactive, resigned and terminated rows get their login disabled (SetUserActive) in the same transaction. The
@@ -36,7 +36,7 @@ class ImportEmployees
     public function __construct(private readonly SetUserActive $setActive) {}
 
     /**
-     * @param  list<array{line: int, data: array<string, mixed>, manager_line: int|null, errors: list<string>}>  $rows
+     * @param  list<array{line: int, data: array<string, mixed>, manager_line: int|null, second_manager_line?: int|null, errors: list<string>}>  $rows
      * @return int how many employees were created
      */
     public function handle(array $rows, User $by): int
@@ -61,6 +61,10 @@ class ImportEmployees
 
                 if ($row['manager_line'] !== null) {
                     $data['manager_id'] = $ids[$row['manager_line']];
+                }
+
+                if (($row['second_manager_line'] ?? null) !== null) {
+                    $data['second_manager_id'] = $ids[$row['second_manager_line']];
                 }
 
                 // Resolved from the container each time, so a test can stand in for it.
@@ -129,9 +133,10 @@ class ImportEmployees
     }
 
     /**
-     * File order, except that a row whose manager is another row comes after it (the checks refused loops).
+     * File order, except that a row whose manager (first or second) is another row comes after it (the checks refused
+     * loops): a depth-first walk that places a row's manager rows before the row itself.
      *
-     * @param  list<array{line: int, manager_line: int|null}>  $rows
+     * @param  list<array{line: int, manager_line: int|null, second_manager_line?: int|null}>  $rows
      * @return list<array<string, mixed>>
      */
     private function order(array $rows): array
@@ -142,22 +147,28 @@ class ImportEmployees
         }
 
         $ordered = [];
-        $placed = [];
+        $state = []; // line => 1 being placed, 2 placed
+
+        $place = function (int $line) use (&$place, &$ordered, &$state, $byLine): void {
+            if (($state[$line] ?? 0) !== 0) {
+                return; // placed, or a loop the checks would have refused
+            }
+
+            $state[$line] = 1;
+            $row = $byLine[$line];
+
+            foreach ([$row['manager_line'], $row['second_manager_line'] ?? null] as $up) {
+                if ($up !== null && isset($byLine[$up])) {
+                    $place($up);
+                }
+            }
+
+            $state[$line] = 2;
+            $ordered[] = $row;
+        };
 
         foreach ($rows as $row) {
-            // Walk up to the first manager already placed (or the top), then place that chain top-down.
-            $chain = [];
-            $line = $row['line'];
-
-            while ($line !== null && ! isset($placed[$line]) && ! in_array($line, $chain, true)) {
-                $chain[] = $line;
-                $line = $byLine[$line]['manager_line'];
-            }
-
-            foreach (array_reverse($chain) as $member) {
-                $placed[$member] = true;
-                $ordered[] = $byLine[$member];
-            }
+            $place($row['line']);
         }
 
         return $ordered;

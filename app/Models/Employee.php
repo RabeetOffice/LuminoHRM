@@ -32,7 +32,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $cnic
  * @property int $department_id
  * @property int $designation_id
- * @property int|null $manager_id
+ * @property int|null $manager_id the first ("Reports to") manager: the reviewer and the place on the organization chart
+ * @property int|null $second_manager_id the optional second manager ("Also reports to"): see reportsTo()
  * @property int|null $shift_id null = the default shift (Shift::forEmployee())
  * @property bool $attendance_exempt
  * @property bool $portal_punch may clock in / out from the portal (PortalPunchController): for people who cannot use the machine
@@ -52,7 +53,7 @@ class Employee extends Model
 
     protected $fillable = [
         'employee_code', 'device_user_id', 'first_name', 'last_name', 'photo_path', 'email', 'phone', 'dob', 'gender',
-        'cnic', 'department_id', 'designation_id', 'manager_id', 'joining_date', 'probation_end_date',
+        'cnic', 'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date',
         'employment_type', 'status', 'last_working_day', 'shift_id', 'attendance_exempt', 'portal_punch',
     ];
 
@@ -69,7 +70,7 @@ class Employee extends Model
             ->useLogName('employees')
             ->logOnly([
                 'employee_code', 'device_user_id', 'first_name', 'last_name', 'email', 'phone', 'dob', 'gender', 'cnic',
-                'department_id', 'designation_id', 'manager_id', 'joining_date', 'probation_end_date',
+                'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date',
                 'employment_type', 'status', 'last_working_day', 'shift_id', 'attendance_exempt', 'portal_punch',
             ])
             ->logOnlyDirty()
@@ -120,8 +121,47 @@ class Employee extends Model
         return $this->belongsTo(self::class, 'manager_id');
     }
 
+    /** @return BelongsTo<Employee, $this> */
+    public function secondManager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'second_manager_id');
+    }
+
     /**
-     * Direct reports only.
+     * Whether $managerId is one of this person's managers (the first or the second): the reporting rule every team
+     * check uses (team visibility, the manager step of leave, corrections and exits). Either manager may act; nobody
+     * gains a right from this alone, the permission (leave.approve-team ...) is still needed.
+     */
+    public function reportsTo(?int $managerId): bool
+    {
+        if ($managerId === null) {
+            return false;
+        }
+
+        return ($this->manager_id !== null && (int) $this->manager_id === $managerId)
+            || ($this->second_manager_id !== null && (int) $this->second_manager_id === $managerId);
+    }
+
+    /**
+     * The ids of this person's managers, first manager first, without repeats or the person themself.
+     *
+     * @return list<int>
+     */
+    public function managerIds(): array
+    {
+        $ids = [];
+
+        foreach ([$this->manager_id, $this->second_manager_id] as $id) {
+            if ($id !== null && (int) $id !== (int) $this->id && ! in_array((int) $id, $ids, true)) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Direct reports through the first manager only (the organization chart's tree).
      *
      * @return HasMany<Employee, $this>
      */
@@ -261,6 +301,19 @@ class Employee extends Model
     public function user(): HasOne
     {
         return $this->hasOne(User::class);
+    }
+
+    /**
+     * The people who report to $managerId as their first or second manager.
+     *
+     * @param  Builder<Employee>  $query
+     * @return Builder<Employee>
+     */
+    public function scopeReportingTo(Builder $query, int $managerId): Builder
+    {
+        $table = $query->getModel()->getTable();
+
+        return $query->where(fn (Builder $w) => $w->where("{$table}.manager_id", $managerId)->orWhere("{$table}.second_manager_id", $managerId));
     }
 
     /**

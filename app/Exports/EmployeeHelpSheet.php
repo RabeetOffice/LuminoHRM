@@ -27,6 +27,7 @@ final class EmployeeHelpSheet implements FromArray, WithCustomValueBinder, WithE
         'department' => 'The name of an existing department (see the list below). For a sub-department, its own name or "Parent › Sub-department" ("Parent / Sub-department" also works).',
         'designation' => 'The name of a designation of that department (see the list below).',
         'manager_email' => 'Work email of an Active or Probation employee, or of another row in this file. Leave blank for none.',
+        'second_manager_email' => 'A second manager ("Also reports to"), who can also approve leave and attendance corrections: the work email of an Active or Probation employee, or of another row in this file. Needs a Manager Email, and must be a different person. Leave blank for none.',
         'joining_date' => 'Date as YYYY-MM-DD (DD/MM/YYYY and Excel dates are also read).',
         'employment_type' => 'One of the allowed values (any letter case).',
         'status' => 'One of the allowed values. Inactive, Resigned and Terminated people get a disabled login.',

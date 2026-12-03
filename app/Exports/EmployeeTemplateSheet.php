@@ -25,6 +25,7 @@ final class EmployeeTemplateSheet implements FromArray, WithCustomValueBinder, W
         'department' => 'Engineering',
         'designation' => 'Software Engineer',
         'manager_email' => '',
+        'second_manager_email' => '',
         'joining_date' => '2024-03-01',
         'employment_type' => 'Full Time',
         'status' => 'Active',

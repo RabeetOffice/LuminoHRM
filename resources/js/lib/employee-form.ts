@@ -27,6 +27,7 @@ const FIELD_TAB: Record<string, FormTabKey> = {
     department_id: 'employment',
     designation_id: 'employment',
     manager_id: 'employment',
+    second_manager_id: 'employment',
     joining_date: 'employment',
     probation_end_date: 'employment',
     employment_type: 'employment',

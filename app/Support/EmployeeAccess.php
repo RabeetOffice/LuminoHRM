@@ -29,7 +29,7 @@ class EmployeeAccess
     /** The field groups of a record. `identity` is the CNIC and the date of birth. */
     public const GROUPS = ['basic', 'employment', 'contact', 'banking', 'documents', 'identity'];
 
-    /** What a manager sees of a direct report. */
+    /** What a manager (first or second) sees of a direct report. */
     private const TEAM_GROUPS = ['basic', 'employment'];
 
     public const LEAVE_REQUESTS_MESSAGE = 'This employee has leave requests. Set the status to Inactive, Resigned or Terminated instead.';
@@ -50,7 +50,8 @@ class EmployeeAccess
 
     /**
      * Narrows a query to the employees this user may see: everyone for employees.view-all; the user's own record plus
-     * direct reports for employees.view-team; only the user's own record otherwise. A user with no employee record
+     * direct reports (people with the user as their first or second manager, Employee::scopeReportingTo) for
+     * employees.view-team; only the user's own record otherwise. A user with no employee record
      * and no view-all permission sees nothing beyond what their team rule gives (nothing).
      *
      * @param  Builder<Employee>  $query
@@ -69,7 +70,7 @@ class EmployeeAccess
         }
 
         if ($this->user->can('employees.view-team')) {
-            return $query->where(fn (Builder $w) => $w->whereKey($own)->orWhere('manager_id', $own));
+            return $query->where(fn (Builder $w) => $w->whereKey($own)->orWhere(fn (Builder $r) => $r->reportingTo($own)));
         }
 
         return $query->whereKey($own);
@@ -102,7 +103,7 @@ class EmployeeAccess
     {
         $blockers = [];
 
-        if ($employee->reports()->exists()) {
+        if (Employee::query()->reportingTo((int) $employee->getKey())->exists()) {
             $blockers[] = 'This employee has direct reports. Reassign them first.';
         }
 
@@ -225,8 +226,7 @@ class EmployeeAccess
         $own = $this->ownId();
 
         return $own !== null
-            && $employee->manager_id !== null
-            && (int) $employee->manager_id === $own
+            && $employee->reportsTo($own)
             && $this->user->can('employees.view-team');
     }
 

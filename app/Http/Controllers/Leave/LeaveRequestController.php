@@ -348,7 +348,8 @@ class LeaveRequestController extends Controller
     private function row(LeaveRequest $r, User $user, ?array $window = null): array
     {
         $stage = $this->routing->stage($r);
-        $manager = $stage === LeaveRouting::STAGE_MANAGER ? $this->routing->managerApprover($r->employee) : null;
+        // Either manager (first or second) may decide the manager step: both are named, "Sara or Ali".
+        $managers = $stage === LeaveRouting::STAGE_MANAGER ? $this->routing->managerApprovers($r->employee) : [];
         $canCancelApproved = LeaveDecisions::mayCancelApproved($this->routing, $user, $r, $window['min'] ?? null);
         $cancelRange = $canCancelApproved && $window !== null ? $this->cancelRange($window) : null;
 
@@ -368,8 +369,8 @@ class LeaveRequestController extends Controller
             'applied_on' => $r->created_at?->format('Y-m-d'),
             'status' => $r->status,
             'stage' => $stage,
-            'manager_first_name' => $manager !== null ? explode(' ', trim($manager->name))[0] : null,
-            'manager_name' => $manager?->name,
+            'manager_first_name' => $managers !== [] ? implode(' or ', array_map(fn (User $m) => explode(' ', trim($m->name))[0], $managers)) : null,
+            'manager_name' => $managers !== [] ? implode(' or ', array_map(fn (User $m) => $m->name, $managers)) : null,
             // Whether the manager's approval is the final one (HR step off; never for an Admin / HR requester).
             'manager_approval_final' => $stage === LeaveRouting::STAGE_MANAGER && $this->routing->managerApprovalIsFinal($r),
             'partly_cancelled' => $r->isPartlyCancelled(),

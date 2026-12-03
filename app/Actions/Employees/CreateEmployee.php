@@ -110,6 +110,8 @@ class CreateEmployee
         }
 
         $this->writer->assertManager(null, $attributes['manager_id'] ?? null);
+        $this->writer->assertManager(null, $attributes['second_manager_id'] ?? null, 'second_manager_id');
+        $this->writer->assertSecondManager($attributes['manager_id'] ?? null, $attributes['second_manager_id'] ?? null);
 
         $employee = new Employee($attributes);
         $employee->disableLogging(); // one entry for the whole save, written below

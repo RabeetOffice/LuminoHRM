@@ -5,21 +5,25 @@ namespace App\Support;
 use App\Models\Employee;
 
 /**
- * Keeps the reporting line a tree: nobody is, directly or through others, their own manager.
+ * Keeps the reporting lines free of loops: nobody is, directly or through others, their own manager. A reporting line
+ * is either manager (manager_id or second_manager_id), so "above" and "below" follow both.
  *
- * Both walks keep a visited set and a hard depth cap, so a loop that already exists in corrupt data (or a
- * runaway chain) ends the walk instead of hanging the request.
+ * Both walks keep a visited set and a hard cap, so a loop that already exists in corrupt data (or a runaway chain) ends
+ * the walk instead of hanging the request.
  */
 final class ManagerLoop
 {
     /** Longest chain either walk follows. Real organisations are a few levels deep. */
     public const MAX_DEPTH = 100;
 
+    /** Most people the upward walk visits (two managers each, so the walk is a graph, not a chain). */
+    private const MAX_VISITED = 2000;
+
     /**
-     * Would making $managerId the manager of $employeeId put the employee above themselves?
-     * Walks up from the proposed manager; true when the walk reaches the employee, or runs past the depth cap
-     * (a chain that deep cannot be trusted). A loop elsewhere in the data that does not include the employee
-     * is not a new cycle, so the walk just stops.
+     * Would making $managerId a manager (first or second) of $employeeId put the employee above themselves?
+     * Walks up from the proposed manager through both managers of each person; true when the walk reaches the employee,
+     * or runs past the caps (a chain that deep cannot be trusted). A loop elsewhere in the data that does not include the
+     * employee is not a new cycle, so the walk just stops there.
      */
     public static function wouldCreateCycle(int $employeeId, ?int $managerId, int $maxDepth = self::MAX_DEPTH): bool
     {
@@ -28,32 +32,39 @@ final class ManagerLoop
         }
 
         $visited = [];
-        $current = $managerId;
+        $level = [$managerId];
 
-        for ($depth = 0; $depth <= $maxDepth; $depth++) {
-            if ($current === $employeeId) {
+        for ($depth = 0; $level !== []; $depth++) {
+            if ($depth > $maxDepth || count($visited) > self::MAX_VISITED) {
                 return true;
             }
 
-            if (isset($visited[$current])) {
-                return false;
+            $next = [];
+
+            foreach ($level as $current) {
+                if ($current === $employeeId) {
+                    return true;
+                }
+
+                $visited[$current] = true;
             }
-            $visited[$current] = true;
 
-            $next = Employee::query()->whereKey($current)->value('manager_id');
-
-            if ($next === null) {
-                return false;
+            foreach (Employee::query()->whereKey($level)->get(['id', 'manager_id', 'second_manager_id']) as $row) {
+                foreach ([$row->manager_id, $row->second_manager_id] as $up) {
+                    if ($up !== null && ! isset($visited[(int) $up])) {
+                        $next[(int) $up] = (int) $up;
+                    }
+                }
             }
 
-            $current = (int) $next;
+            $level = array_values($next);
         }
 
-        return true;
+        return false;
     }
 
     /**
-     * Everyone below $employeeId at any depth (the people who cannot be chosen as their manager).
+     * Everyone below $employeeId at any depth, through either manager (the people who cannot be chosen as their manager).
      *
      * @return list<int>
      */
@@ -66,7 +77,11 @@ final class ManagerLoop
         for ($depth = 0; $depth < $maxDepth && $level !== []; $depth++) {
             $next = [];
 
-            foreach (Employee::query()->whereIn('manager_id', $level)->pluck('id') as $id) {
+            $below = Employee::query()
+                ->where(fn ($q) => $q->whereIn('manager_id', $level)->orWhereIn('second_manager_id', $level))
+                ->pluck('id');
+
+            foreach ($below as $id) {
                 $id = (int) $id;
 
                 if (! isset($seen[$id])) {

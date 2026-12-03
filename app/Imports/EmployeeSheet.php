@@ -8,7 +8,7 @@ namespace App\Imports;
  *
  * Header names are exact; a "*" marks a column the file must have. On import, headers are matched case-insensitively,
  * ignoring surrounding spaces and the "*". The value of each key is the field it fills (the employee form's names, plus
- * `department`, `designation` and `manager_email`, which the import resolves to ids).
+ * `department`, `designation`, `manager_email` and `second_manager_email`, which the import resolves to ids).
  */
 final class EmployeeSheet
 {
@@ -24,6 +24,8 @@ final class EmployeeSheet
         'Department*' => 'department',
         'Designation*' => 'designation',
         'Manager Email' => 'manager_email',
+        // Optional, added in 1.4.2: a file made from an older template has no such column and still imports.
+        'Second Manager Email' => 'second_manager_email',
         'Joining Date*' => 'joining_date',
         'Employment Type*' => 'employment_type',
         'Status*' => 'status',

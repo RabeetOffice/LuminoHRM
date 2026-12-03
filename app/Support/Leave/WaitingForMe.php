@@ -9,9 +9,10 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The "Waiting for me" list of Leave → Requests and the dashboard's Pending count: the open requests in the user's
- * LeaveRouting::scope that wait at the step the user decides. A manager sees their reports' requests waiting for them;
- * HR / Admin (leave.approve-all) see the requests waiting at the final step only. A request still waiting for its
- * manager is NOT waiting for HR: it stays under "All", where HR may still "Decide as HR (skips manager)".
+ * LeaveRouting::scope that wait at the step the user decides. A manager (first or second) sees their reports' requests
+ * waiting for them; HR / Admin (leave.approve-all) see the requests waiting at the final step only. A request still
+ * waiting for its manager is NOT waiting for HR: it stays under "All", where HR may still "Decide as HR (skips
+ * manager)".
  *
  * Queries: the open requests (1), their employees (1), and LeaveRouting::prime / the privileged map / the Admin count
  * (a fixed few, only when there is a request), whatever the number of requests.
@@ -43,7 +44,7 @@ final class WaitingForMe
             $query = $filter($query);
         }
 
-        $requests = $query->with('employee:id,manager_id')
+        $requests = $query->with('employee:id,manager_id,second_manager_id')
             ->get(['id', 'employee_id', 'status', 'manager_decided_by']);
 
         $routing->prime($requests);

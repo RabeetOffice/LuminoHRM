@@ -507,12 +507,15 @@ class ApplyForLeave
         return $folder.'/'.$name;
     }
 
-    /** Mail the first approver(s): the manager when the request waits for them, else every final approver. */
+    /**
+     * Mail the first approver(s): the managers (first and second, either may decide) when the request waits for them,
+     * else every final approver.
+     */
     private function mailApprovers(User $by, LeaveRequest $request): void
     {
         try {
             $approvers = $this->routing->stage($request) === LeaveRouting::STAGE_MANAGER
-                ? collect([$this->routing->managerApprover($request->employee)])->filter()
+                ? $this->routing->managerApprovers($request->employee)
                 : $this->routing->finalApprovers($request->employee);
 
             foreach ($approvers as $approver) {

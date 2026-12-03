@@ -51,6 +51,8 @@ export type EmployeeEmployment = {
     department: string;
     designation: string;
     manager: { id: number | null; name: string } | null;
+    /** "Also reports to" (a second manager), if any. */
+    second_manager?: { id: number | null; name: string } | null;
     joining_date: string;
     probation_end_date: string | null;
     employment_type: string;
@@ -407,6 +409,23 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
  * Used by the profile page (employees/show) and, read-only, by My Profile (my/profile). Page header and actions stay
  * with the page.
  */
+/** A person's name, linked to their profile when the viewer may open it (id not null). */
+function personLink(
+    person: { id: number | null; name: string } | null | undefined,
+): ReactNode {
+    if (!person) {
+        return null;
+    }
+
+    return person.id !== null ? (
+        <Link href={show(person.id)} className="text-brand-ink hover:underline">
+            {person.name}
+        </Link>
+    ) : (
+        person.name
+    );
+}
+
 export function EmployeeProfileView({
     employee,
     tabs,
@@ -477,19 +496,18 @@ export function EmployeeProfileView({
                         },
                         {
                             label: 'Reporting manager',
-                            value: employment.manager ? (
-                                employment.manager.id !== null ? (
-                                    <Link
-                                        href={show(employment.manager.id)}
-                                        className="text-brand-ink hover:underline"
-                                    >
-                                        {employment.manager.name}
-                                    </Link>
-                                ) : (
-                                    employment.manager.name
-                                )
-                            ) : null,
+                            value: personLink(employment.manager),
                         },
+                        ...(employment.second_manager
+                            ? [
+                                  {
+                                      label: 'Also reports to',
+                                      value: personLink(
+                                          employment.second_manager,
+                                      ),
+                                  },
+                              ]
+                            : []),
                         {
                             label: 'Joining date',
                             value: date(employment.joining_date),

@@ -133,6 +133,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('can:org.manage')->prefix('organization')->group(function () {
         Route::get('/', [DepartmentController::class, 'index'])->name('organization.index');
         Route::resource('departments', DepartmentController::class)->only(['store', 'update', 'destroy']);
+        // The employee form's designation picker creates one in place (JSON).
+        Route::post('designations/quick', [DesignationController::class, 'storeForPicker'])->name('designations.quick-store');
         Route::resource('designations', DesignationController::class)->only(['store', 'update', 'destroy']);
     });
 

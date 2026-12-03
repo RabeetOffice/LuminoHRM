@@ -312,9 +312,10 @@ class EmployeeProfileResource extends JsonResource
     private function employment(): array
     {
         $employee = $this->resource;
-        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name', 'manager:id,first_name,last_name,manager_id']);
+        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name', 'manager:id,first_name,last_name,manager_id', 'secondManager:id,first_name,last_name']);
 
         $manager = $employee->manager;
+        $second = $employee->secondManager;
 
         $data = [
             'department' => $employee->department->label(),
@@ -323,6 +324,11 @@ class EmployeeProfileResource extends JsonResource
             'manager' => $manager === null ? null : [
                 'id' => $this->access->canView($manager) ? $manager->id : null,
                 'name' => $manager->full_name,
+            ],
+            // "Also reports to": the same shape as the first manager.
+            'second_manager' => $second === null ? null : [
+                'id' => $this->access->canView($second) ? $second->id : null,
+                'name' => $second->full_name,
             ],
             'joining_date' => $employee->joining_date->format('Y-m-d'),
             'probation_end_date' => $employee->probation_end_date?->format('Y-m-d'),
@@ -361,13 +367,14 @@ class EmployeeProfileResource extends JsonResource
     }
 
     /**
-     * Direct reports the viewer may themselves view (the same scope as the list): id, name, code and designation only.
+     * Direct reports (people with this employee as their first or second manager) the viewer may themselves view (the
+     * same scope as the list): id, name, code and designation only.
      *
      * @return list<array{id: int, name: string, code: string, designation: string}>
      */
     private function reports(): array
     {
-        $reports = $this->access->scope(Employee::query()->where('manager_id', $this->resource->getKey()))
+        $reports = $this->access->scope(Employee::query()->reportingTo((int) $this->resource->getKey()))
             ->with('designation:id,name')
             ->orderBy('first_name')
             ->orderBy('last_name')
@@ -384,7 +391,7 @@ class EmployeeProfileResource extends JsonResource
 
     /**
      * Whether the viewer may see this person's attendance besides their own: attendance.view-all, or
-     * attendance.view-team for a direct report.
+     * attendance.view-team for a direct report (first or second manager).
      */
     public static function maySeeAttendance(User $viewer, Employee $employee): bool
     {
@@ -393,8 +400,7 @@ class EmployeeProfileResource extends JsonResource
         }
 
         return $viewer->employee_id !== null
-            && $employee->manager_id !== null
-            && (int) $employee->manager_id === (int) $viewer->employee_id
+            && $employee->reportsTo((int) $viewer->employee_id)
             && $viewer->can('attendance.view-team');
     }
 
@@ -421,7 +427,7 @@ class EmployeeProfileResource extends JsonResource
 
     /**
      * Whether the viewer may see this person's leave besides their own: leave.approve-all, or leave.approve-team for a
-     * direct report.
+     * direct report (first or second manager).
      */
     public static function maySeeLeave(User $viewer, Employee $employee): bool
     {
@@ -430,8 +436,7 @@ class EmployeeProfileResource extends JsonResource
         }
 
         return $viewer->employee_id !== null
-            && $employee->manager_id !== null
-            && (int) $employee->manager_id === (int) $viewer->employee_id
+            && $employee->reportsTo((int) $viewer->employee_id)
             && $viewer->can('leave.approve-team');
     }
 

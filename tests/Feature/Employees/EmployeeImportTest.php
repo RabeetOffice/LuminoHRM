@@ -28,7 +28,7 @@ use Spatie\Activitylog\Models\Activity;
 
 const IMP_HEADERS = [
     'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
-    'Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
+    'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
 ];
 
@@ -73,6 +73,7 @@ function impRow(int $n = 1, array $over = []): array
         'Department' => 'Engineering',
         'Designation' => 'Engineer',
         'Manager Email' => '',
+        'Second Manager Email' => '',
         'Joining Date' => '2024-03-01',
         'Employment Type' => 'Full Time',
         'Status' => 'Active',
@@ -244,14 +245,14 @@ it('serves a template with the exact header row, an example row and a help sheet
 
     $sheet = $book->getSheetByName('Employees');
     expect($sheet)->not->toBeNull();
-    expect($sheet->rangeToArray('A1:U1')[0])->toBe(IMP_HEADERS);
-    expect($sheet->getCell('V1')->getValue())->toBeNull();
+    expect($sheet->rangeToArray('A1:V1')[0])->toBe(IMP_HEADERS);
+    expect($sheet->getCell('W1')->getValue())->toBeNull();
     expect($sheet->getStyle('A1')->getFont()->getBold())->toBeTrue();
     expect($sheet->getFreezePane())->toBe('A2');
     expect((string) $sheet->getCell('A2')->getValue())->toStartWith('EXAMPLE');
     // Date columns are text so Excel does not reformat them.
     expect($sheet->getStyle('E2')->getNumberFormat()->getFormatCode())->toBe('@');
-    expect($sheet->getStyle('K2')->getNumberFormat()->getFormatCode())->toBe('@');
+    expect($sheet->getStyle('L2')->getNumberFormat()->getFormatCode())->toBe('@');
 
     $help = $book->getSheetByName('Help');
     expect($help)->not->toBeNull();
@@ -583,6 +584,80 @@ it('refuses a reporting loop among rows on every row in the loop', function () {
         expect(impErrorText($preview, $line))->toContain('The reporting lines of rows 2, 3, 4 loop back on themselves.');
     }
     expect(impErrorText($preview, 5))->not->toContain('loop back');
+});
+
+// ---------------------------------------------------------------- second manager ("Also reports to")
+
+it('imports a second manager from an existing employee or another row, saving manager rows first', function () {
+    $admin = userWithRole('admin');
+    $org = impOrg();
+    Employee::factory()->create(['email' => 'boss@corp.test', 'status' => 'active', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
+
+    [$token, $preview] = impPreview($admin, [
+        impRow(1, ['Manager Email' => 'person2@corp.test', 'Second Manager Email' => 'person3@corp.test']), // both below
+        impRow(2, ['Manager Email' => 'boss@corp.test']),
+        impRow(3, ['Manager Email' => 'boss@corp.test', 'Second Manager Email' => 'BOSS2@corp.test']),
+        impRow(4, []),
+    ]);
+    expect(impErrorText($preview, 4))->toContain('Second Manager Email "boss2@corp.test" does not match an existing employee or another row in this file.');
+
+    Employee::factory()->create(['email' => 'boss2@corp.test', 'status' => 'probation', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
+    [$token, $preview] = impPreview($admin, [
+        impRow(1, ['Manager Email' => 'person2@corp.test', 'Second Manager Email' => 'person3@corp.test']),
+        impRow(2, ['Manager Email' => 'boss@corp.test']),
+        impRow(3, ['Manager Email' => 'boss@corp.test', 'Second Manager Email' => 'BOSS2@corp.test']),
+    ]);
+    expect($preview['totals']['errors'])->toBe(0);
+
+    impRun($admin, $token)->assertRedirect('/employees');
+
+    $id = fn (string $email) => Employee::firstWhere('email', $email)->id;
+    $p1 = Employee::firstWhere('email', 'person1@corp.test');
+    $p3 = Employee::firstWhere('email', 'person3@corp.test');
+    expect([$p1->manager_id, $p1->second_manager_id])->toBe([$id('person2@corp.test'), $id('person3@corp.test')])
+        ->and([$p3->manager_id, $p3->second_manager_id])->toBe([$id('boss@corp.test'), $id('boss2@corp.test')])
+        ->and(Employee::firstWhere('email', 'person2@corp.test')->second_manager_id)->toBeNull();
+});
+
+it('refuses a second manager that breaks the reporting rules', function (array $over, string $message) {
+    $admin = userWithRole('admin');
+    $org = impOrg();
+    Employee::factory()->create(['email' => 'left@corp.test', 'status' => 'resigned', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
+
+    [, $preview] = impPreview($admin, [impRow(1), impRow(2, $over)]);
+
+    expect(impErrorText($preview, 3))->toContain($message);
+})->with([
+    'no first manager' => [['Second Manager Email' => 'person1@corp.test'], 'Second Manager Email needs a Manager Email too.'],
+    'the same person twice' => [['Manager Email' => 'person1@corp.test', 'Second Manager Email' => 'PERSON1@corp.test'], 'The second manager must be someone other than the manager.'],
+    'themself' => [['Manager Email' => 'person1@corp.test', 'Second Manager Email' => 'person2@corp.test'], 'A person cannot be their own manager.'],
+    'someone who left' => [['Manager Email' => 'person1@corp.test', 'Second Manager Email' => 'left@corp.test'], 'The second manager left@corp.test is not Active or on Probation.'],
+]);
+
+it('refuses a reporting loop through a second manager among rows', function () {
+    $admin = userWithRole('admin');
+
+    [, $preview] = impPreview($admin, [
+        impRow(1, ['Manager Email' => 'person3@corp.test', 'Second Manager Email' => 'person2@corp.test']),
+        impRow(2, ['Manager Email' => 'person3@corp.test']),
+        impRow(3, ['Manager Email' => 'person1@corp.test']),
+    ]);
+
+    expect(impErrorText($preview, 2))->toContain('loop back on themselves')
+        ->and(impErrorText($preview, 4))->toContain('loop back on themselves');
+});
+
+it('still imports a file made from the template before the Second Manager Email column', function () {
+    $admin = userWithRole('admin');
+    $old = array_values(array_diff(IMP_HEADERS, ['Second Manager Email']));
+
+    [$token, $preview] = impPreview($admin, [impRow(1), impRow(2, ['Manager Email' => 'person1@corp.test'])], $old);
+
+    expect($preview['totals']['errors'])->toBe(0)->and($preview['notices'] ?? [])->toBe([]);
+    impRun($admin, $token)->assertRedirect('/employees');
+
+    $p2 = Employee::firstWhere('email', 'person2@corp.test');
+    expect($p2->manager_id)->toBe(Employee::firstWhere('email', 'person1@corp.test')->id)->and($p2->second_manager_id)->toBeNull();
 });
 
 it('refuses an existing manager who is not active or on probation', function (string $status) {
@@ -1081,9 +1156,10 @@ it('imports rows without row numbers in their order', function () {
     $admin = userWithRole('admin');
     $org = impOrg();
     Employee::factory()->create(['email' => 'boss@corp.test', 'status' => 'active', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
+    Employee::factory()->create(['email' => 'boss2@corp.test', 'status' => 'active', 'department_id' => $org['eng']->id, 'designation_id' => $org['engineer']->id]);
 
     // Without r, a cell's column is its position in the row, so every cell is filled (as such writers do).
-    $dense = fn (int $n, string $first) => impRow($n, ['First Name' => $first, 'Manager Email' => 'boss@corp.test', 'Employee Code' => sprintf('LD-%04d', 100 + $n)]);
+    $dense = fn (int $n, string $first) => impRow($n, ['First Name' => $first, 'Manager Email' => 'boss@corp.test', 'Second Manager Email' => 'boss2@corp.test', 'Employee Code' => sprintf('LD-%04d', 100 + $n)]);
     $file = impStripRowNumbers(impXlsx([$dense(1, 'Alpha'), $dense(2, 'Beta'), $dense(3, 'Gamma')]));
 
     $response = impPost($admin, $file);
@@ -1174,7 +1250,7 @@ it('accepts a real Excel date cell and a serial in range without a date format',
         null,
         function (Spreadsheet $book) {
             // Row 2: a real date cell (date number format); row 3: the bare serial, General format.
-            $book->getActiveSheet()->getStyle('K2')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_DATE_YYYYMMDD);
+            $book->getActiveSheet()->getStyle('L2')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_DATE_YYYYMMDD);
         },
     );
     $response = impPost($admin, $file);

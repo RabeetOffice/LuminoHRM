@@ -100,6 +100,19 @@ class UpdateEmployee
                 $this->writer->assertManager($current->getKey(), $attributes['manager_id']);
             }
 
+            if (array_key_exists('second_manager_id', $attributes)) {
+                $this->writer->assertManager($current->getKey(), $attributes['second_manager_id'], 'second_manager_id');
+            }
+
+            // Only when the save touches a manager: a partial save (a machine user ID from Raw Punches) never trips on
+            // what is stored.
+            if (array_key_exists('manager_id', $attributes) || array_key_exists('second_manager_id', $attributes)) {
+                $this->writer->assertSecondManager(
+                    array_key_exists('manager_id', $attributes) ? $attributes['manager_id'] : $current->manager_id,
+                    array_key_exists('second_manager_id', $attributes) ? $attributes['second_manager_id'] : $current->second_manager_id,
+                );
+            }
+
             $current->disableLogging(); // one entry for the whole save, written below
             $before = clone $current; // the record as stored, for the allocation recalculation below
             $current->fill($attributes);

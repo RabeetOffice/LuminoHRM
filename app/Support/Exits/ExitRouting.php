@@ -14,9 +14,11 @@ use Illuminate\Database\Eloquent\Builder;
  * a rule. Mirrors App\Support\Leave\LeaveRouting.
  *
  * Steps: the reporting manager first (permission exit.approve-team), then the final step (HR or Admin, exit.clearance).
- * The manager step is skipped (the exit starts at the final step) when HR or Admin recorded it, it is a termination, the
- * person has no manager, the manager is the person, the manager has no login or a disabled one, the manager lacks
- * exit.approve-team, or the manager holds exit.clearance (an HR / Admin manager decides once, as the final approver).
+ * "The manager" is either of the person's managers (manager_id and the optional second_manager_id): each one whose login
+ * passes the rules below may decide, and the first decision completes the step. The manager step is skipped (the exit
+ * starts at the final step) when HR or Admin recorded it, it is a termination, or neither manager qualifies: none, the
+ * manager is the person, the manager has no login or a disabled one, the manager lacks exit.approve-team, or the
+ * manager holds exit.clearance (an HR / Admin manager decides once, as the final approver).
  *
  * The final decision: exit.clearance, never the user who approved as manager, and
  *   - an exit of a person whose login holds admin: another Admin, or the person themself only while they are the only
@@ -52,16 +54,37 @@ class ExitRouting
 
     private ?int $activeAdmins = null;
 
-    /** The login that decides the manager step for this employee, or null when that step is skipped. */
-    public function managerApprover(Employee $employee): ?User
+    /**
+     * The logins that may decide the manager step for this employee, first manager first: each of the employee's
+     * managers (first and second, Employee::managerIds) whose login passes the rules of the class comment. Empty when
+     * the step is skipped. Either may decide; the first decision completes the step.
+     *
+     * @return list<User>
+     */
+    public function managerApprovers(Employee $employee): array
     {
-        $managerId = $employee->manager_id;
+        $approvers = [];
 
-        if ($managerId === null || (int) $managerId === (int) $employee->id) {
-            return null;
+        foreach ($employee->managerIds() as $managerId) {
+            $user = $this->managerLogin($employee, $managerId);
+
+            if ($user !== null && ! in_array($user->id, array_map(fn (User $u) => $u->id, $approvers), true)) {
+                $approvers[] = $user;
+            }
         }
 
-        $managerId = (int) $managerId;
+        return $approvers;
+    }
+
+    /** The first login of managerApprovers() (for a name to show), or null when the manager step is skipped. */
+    public function managerApprover(Employee $employee): ?User
+    {
+        return $this->managerApprovers($employee)[0] ?? null;
+    }
+
+    /** One manager's login when it may decide the manager step (see the class comment), else null. */
+    private function managerLogin(Employee $employee, int $managerId): ?User
+    {
         $user = array_key_exists($managerId, $this->logins)
             ? $this->logins[$managerId]
             : ($this->logins[$managerId] = User::query()->with(['roles', 'permissions'])->where('employee_id', $managerId)->first());
@@ -78,9 +101,9 @@ class ExitRouting
     }
 
     /**
-     * Loads, in one query, the logins (with roles and permissions) of the managers of these exits' employees into this
-     * instance's cache, so stage() / decidableStage() over a list run no query per row. The exits should have their
-     * employee eager-loaded (Resignation::with('employee')).
+     * Loads, in one query, the logins (with roles and permissions) of the managers (first and second) of these exits'
+     * employees into this instance's cache, so stage() / decidableStage() over a list run no query per row. The exits
+     * should have their employee eager-loaded (Resignation::with('employee')).
      *
      * @param  iterable<Resignation>  $resignations
      */
@@ -89,10 +112,10 @@ class ExitRouting
         $wanted = [];
 
         foreach ($resignations as $resignation) {
-            $managerId = $resignation->employee->manager_id;
-
-            if ($managerId !== null && ! array_key_exists((int) $managerId, $this->logins)) {
-                $wanted[(int) $managerId] = true;
+            foreach ($resignation->employee->managerIds() as $managerId) {
+                if (! array_key_exists($managerId, $this->logins)) {
+                    $wanted[$managerId] = true;
+                }
             }
         }
 
@@ -119,14 +142,14 @@ class ExitRouting
     {
         return $resignation->manager_skipped
             || $resignation->type === 'termination'
-            || $this->managerApprover($resignation->employee) === null;
+            || $this->managerApprovers($resignation->employee) === [];
     }
 
     /** The step an exit is waiting at: "manager", "final", or null once it is decided, withdrawn or cancelled. */
     public function stage(Resignation $resignation): ?string
     {
         return match ($resignation->status) {
-            ExitStates::PENDING => $this->managerApprover($resignation->employee) !== null ? self::STAGE_MANAGER : self::STAGE_FINAL,
+            ExitStates::PENDING => $this->managerApprovers($resignation->employee) !== [] ? self::STAGE_MANAGER : self::STAGE_FINAL,
             ExitStates::MANAGER_APPROVED => self::STAGE_FINAL,
             default => null,
         };
@@ -138,12 +161,12 @@ class ExitRouting
         return $user->employee_id !== null && (int) $user->employee_id === (int) $resignation->employee_id;
     }
 
-    /** Whether the user may decide the manager step of this exit now (they are the routed manager, it is waiting there). */
+    /** Whether the user may decide the manager step of this exit now (they are a routed manager, it is waiting there). */
     public function mayDecideManager(User $user, Resignation $resignation): bool
     {
         return $this->stage($resignation) === self::STAGE_MANAGER
             && ! $this->isOwn($user, $resignation)
-            && ($this->managerApprover($resignation->employee)?->is($user) ?? false);
+            && in_array($user->id, array_map(fn (User $u) => $u->id, $this->managerApprovers($resignation->employee)), true);
     }
 
     /** Whether the user may give the final decision on this exit, whatever its state (see the class comment). */

@@ -9,6 +9,7 @@ import {
     STATUS_LABELS,
     STATUS_TONE,
 } from '@/components/employees/status-dialog';
+import { DesignationPicker } from '@/components/hrm/designation-picker';
 import { FormTabs } from '@/components/hrm/form-tabs';
 import { ManagerPicker } from '@/components/hrm/manager-picker';
 import type { ManagerOption } from '@/components/hrm/manager-picker';
@@ -55,6 +56,7 @@ type EmployeeRecord = {
     department_id: number;
     designation_id: number;
     manager_id: number | null;
+    second_manager_id: number | null;
     joining_date: string;
     probation_end_date: string | null;
     employment_type: string;
@@ -78,6 +80,8 @@ type EmployeeRecord = {
 type Props = {
     employee: EmployeeRecord | null;
     manager: ManagerOption | null;
+    /** "Also reports to", if set. */
+    secondManager: ManagerOption | null;
     departments: { id: number; name: string }[];
     designations: { id: number; name: string; department_id: number }[];
     genders: string[];
@@ -88,7 +92,7 @@ type Props = {
     /** The saved employee's documents (empty on the add form). */
     documents: EmployeeDocumentItem[];
     documentTypes: string[];
-    can: { editCode: boolean; edit: boolean };
+    can: { editCode: boolean; edit: boolean; createDesignation: boolean };
     /** Every shift, the default first. */
     shifts: ShiftOption[];
 };
@@ -125,8 +129,9 @@ function Grid({ children }: { children: ReactNode }) {
 function EmployeeFormPage({
     employee,
     manager: initialManager,
+    secondManager: initialSecondManager,
     departments,
-    designations,
+    designations: initialDesignations,
     genders,
     employmentTypes,
     statusOptions,
@@ -151,6 +156,9 @@ function EmployeeFormPage({
         department_id: employee ? String(employee.department_id) : '',
         designation_id: employee ? String(employee.designation_id) : '',
         manager_id: employee?.manager_id ? String(employee.manager_id) : '',
+        second_manager_id: employee?.second_manager_id
+            ? String(employee.second_manager_id)
+            : '',
         joining_date: employee?.joining_date ?? '',
         probation_end_date: employee?.probation_end_date ?? '',
         employment_type: employee?.employment_type ?? 'full_time',
@@ -175,6 +183,11 @@ function EmployeeFormPage({
     const [manager, setManager] = useState<ManagerOption | null>(
         initialManager,
     );
+    const [secondManager, setSecondManager] = useState<ManagerOption | null>(
+        initialSecondManager,
+    );
+    // The page's designations plus any created from the picker on this visit.
+    const [designations, setDesignations] = useState(initialDesignations);
     const { data, errors } = form;
 
     useUnsavedChangesGuard(form.isDirty);
@@ -457,32 +470,38 @@ function EmployeeFormPage({
                         : undefined
                 }
             >
-                <Select
+                <DesignationPicker
+                    id="employee-designation_id"
+                    designations={departmentDesignations}
                     value={data.designation_id}
-                    onValueChange={(value) => set('designation_id', value)}
-                    disabled={data.department_id === ''}
-                >
-                    <SelectTrigger
-                        {...fieldAria(
-                            'employee-designation_id',
-                            errors.designation_id,
-                            data.department_id === '',
-                        )}
-                        className="w-full"
-                    >
-                        <SelectValue placeholder="Select a designation" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {departmentDesignations.map((designation) => (
-                            <SelectItem
-                                key={designation.id}
-                                value={String(designation.id)}
-                            >
-                                {designation.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                    onChange={(value) => set('designation_id', value)}
+                    department={
+                        departments.find(
+                            (d) => String(d.id) === data.department_id,
+                        ) ?? null
+                    }
+                    canCreate={can.createDesignation}
+                    onCreated={(created) =>
+                        setDesignations((current) =>
+                            current.some((d) => d.id === created.id)
+                                ? current
+                                : [...current, created],
+                        )
+                    }
+                    error={errors.designation_id}
+                    aria-describedby={
+                        [
+                            data.department_id === ''
+                                ? 'employee-designation_id-hint'
+                                : null,
+                            errors.designation_id
+                                ? 'employee-designation_id-error'
+                                : null,
+                        ]
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                    }
+                />
             </Field>
             <Field
                 id="employee-manager_id"
@@ -503,6 +522,33 @@ function EmployeeFormPage({
                     onChange={(picked) => {
                         setManager(picked);
                         set('manager_id', picked ? String(picked.id) : '');
+                    }}
+                />
+            </Field>
+            <Field
+                id="employee-second_manager_id"
+                label="Also reports to (optional)"
+                error={errors.second_manager_id}
+                hint="A second manager. Either manager can approve leave and attendance corrections; the performance review stays with the first."
+            >
+                <ManagerPicker
+                    id="employee-second_manager_id"
+                    value={secondManager}
+                    excludeId={employee?.id ?? null}
+                    error={errors.second_manager_id}
+                    clearLabel="Remove the second manager"
+                    hideIds={manager ? [manager.id] : []}
+                    aria-describedby={
+                        errors.second_manager_id
+                            ? 'employee-second_manager_id-hint employee-second_manager_id-error'
+                            : 'employee-second_manager_id-hint'
+                    }
+                    onChange={(picked) => {
+                        setSecondManager(picked);
+                        set(
+                            'second_manager_id',
+                            picked ? String(picked.id) : '',
+                        );
                     }}
                 />
             </Field>

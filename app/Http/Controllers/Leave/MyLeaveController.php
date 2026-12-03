@@ -123,8 +123,9 @@ class MyLeaveController extends Controller
             'reason' => $r->reason,
             'status' => $r->status,
             'stage' => $stage,
-            // The manager's first name while the request waits for them (never more about anyone else).
-            'waiting_for' => $stage === LeaveRouting::STAGE_MANAGER ? $this->managerFirstName($employee) : null,
+            // The managers' first names while the request waits for them, "Sara or Ali" when either of two may decide
+            // (never more about anyone else).
+            'waiting_for' => $stage === LeaveRouting::STAGE_MANAGER ? $this->managerFirstNames($routing->managerApprovers($employee)) : null,
             'decision_note' => in_array($r->status, ['rejected', 'approved'], true) ? $r->decision_note : null,
             'can_cancel' => $routing->canCancelOpen($user, $r),
             'has_attachment' => ApplyForLeave::isAttachmentPath($r->employee_id, $r->attachment_path),
@@ -134,19 +135,25 @@ class MyLeaveController extends Controller
         ];
     }
 
-    /** @var array<int, string|null> manager id => first name (one query per page) */
+    /** @var array<int, string|null> manager employee id => first name (one query per manager per page) */
     private array $managerNames = [];
 
-    private function managerFirstName(Employee $employee): ?string
+    /** @param  list<User>  $approvers */
+    private function managerFirstNames(array $approvers): ?string
     {
-        if ($employee->manager_id === null) {
-            return null;
+        $names = [];
+
+        foreach ($approvers as $approver) {
+            $id = (int) $approver->employee_id;
+            $name = array_key_exists($id, $this->managerNames)
+                ? $this->managerNames[$id]
+                : ($this->managerNames[$id] = Employee::query()->whereKey($id)->value('first_name'));
+
+            if ($name !== null) {
+                $names[] = $name;
+            }
         }
 
-        $id = (int) $employee->manager_id;
-
-        return array_key_exists($id, $this->managerNames)
-            ? $this->managerNames[$id]
-            : ($this->managerNames[$id] = Employee::query()->whereKey($id)->value('first_name'));
+        return $names === [] ? null : implode(' or ', $names);
     }
 }

@@ -22,6 +22,11 @@ use Illuminate\Support\Facades\DB;
  * A reviewer counts only while they hold performance.review-team (a stored reviewer who lost access can do nothing; HR
  * changes the reviewer). The reviewer sees the review while the cycle is open; afterwards the closed history of their
  * current direct reports.
+ *
+ * Second manager ("Also reports to"): the review is rated by one person only, the reviewer, who is set from the FIRST
+ * manager when the cycle opens (OpenReviewCycle), so there are never two manager ratings. A second manager with
+ * performance.review-team sees the closed history of the people who report to them, like the first manager does
+ * (read-only), and nothing of an open review unless HR made them its reviewer.
  */
 final class ReviewAccess
 {
@@ -59,7 +64,8 @@ final class ReviewAccess
             return 'reviewer';
         }
 
-        if ($review->status === ReviewStates::CLOSED && (int) $review->employee()->value('manager_id') === $me) {
+        // The closed history of a current direct report, through either manager (first or second): read-only.
+        if ($review->status === ReviewStates::CLOSED && $review->employee()->reportingTo($me)->exists()) {
             return 'reviewer';
         }
 
@@ -155,7 +161,7 @@ final class ReviewAccess
                 ->orWhere(fn (Builder $r) => $r->where('reviews.reviewer_id', $me)
                     ->whereHas('cycle', fn (Builder $c) => $c->where('status', 'open')))
                 ->orWhere(fn (Builder $h) => $h->where('reviews.status', ReviewStates::CLOSED)
-                    ->whereHas('employee', fn (Builder $e) => $e->where('manager_id', $me)));
+                    ->whereHas('employee', fn (Builder $e) => $e->reportingTo((int) $me)));
         });
     }
 

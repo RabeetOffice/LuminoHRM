@@ -16,9 +16,11 @@ use Illuminate\Database\Eloquent\Collection;
  * administers an employee's leave (on-behalf apply, HR cancel, balance edits, opening import rows). Every controller
  * and action calls it; no screen re-implements a rule. Mirrors App\Support\Attendance\CorrectionRouting.
  *
- * Steps: the reporting manager first, then the final step (HR or Admin, leave.approve-all). The manager step is
- * skipped (the request goes straight to the final step) when the employee has no manager, the manager is the employee,
- * the manager has no login or a disabled one, the manager's login is the requester's own, the manager lacks
+ * Steps: the reporting manager first, then the final step (HR or Admin, leave.approve-all). "The manager" is either of
+ * the employee's managers (manager_id and the optional second_manager_id): each one whose login passes the rules below
+ * may decide, the first decision completes the step, and both are mailed a new request. The manager step is skipped
+ * (the request goes straight to the final step) when neither manager qualifies: no manager, the manager is the
+ * employee, the manager has no login or a disabled one, the manager's login is the requester's own, the manager lacks
  * leave.approve-team (an Employee-role person with reports), or the manager holds leave.approve-all (an HR/Admin
  * manager decides once, as the final approver). When settings('leave.hr_step_enabled') is off the routing is the same;
  * whether a manager approval is then the final decision is answered by managerApprovalIsFinal() and ONLY there (the
@@ -66,16 +68,50 @@ class LeaveRouting
 
     private ?int $activeAdmins = null;
 
-    /** The login that decides the manager step for this employee, or null when that step is skipped. */
-    public function managerApprover(Employee $employee): ?User
+    /**
+     * The logins that may decide the manager step for this employee, first manager first: each of the employee's
+     * managers (first and second, Employee::managerIds) whose login passes the rules of the class comment. Empty when
+     * the step is skipped. Either may decide; the first decision completes the step (the request is then no longer
+     * pending, so the other gets the "already decided" message).
+     *
+     * @return list<User>
+     */
+    public function managerApprovers(Employee $employee): array
     {
-        $managerId = $employee->manager_id;
+        $approvers = [];
 
-        if ($managerId === null || (int) $managerId === (int) $employee->id) {
-            return null;
+        foreach ($employee->managerIds() as $managerId) {
+            $user = $this->managerLogin($employee, $managerId);
+
+            if ($user !== null && ! in_array($user->id, array_map(fn (User $u) => $u->id, $approvers), true)) {
+                $approvers[] = $user;
+            }
         }
 
-        $managerId = (int) $managerId;
+        return $approvers;
+    }
+
+    /** The first login of managerApprovers() (for a name to show), or null when the manager step is skipped. */
+    public function managerApprover(Employee $employee): ?User
+    {
+        return $this->managerApprovers($employee)[0] ?? null;
+    }
+
+    /** Whether $user is one of the logins that may decide this employee's manager step (managerApprovers). */
+    public function isManagerApprover(User $user, Employee $employee): bool
+    {
+        foreach ($this->managerApprovers($employee) as $approver) {
+            if ($approver->is($user)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** One manager's login when it may decide the manager step (see the class comment), else null. */
+    private function managerLogin(Employee $employee, int $managerId): ?User
+    {
         $user = array_key_exists($managerId, $this->logins)
             ? $this->logins[$managerId]
             : ($this->logins[$managerId] = User::query()->with(['roles', 'permissions'])->where('employee_id', $managerId)->first());
@@ -92,9 +128,10 @@ class LeaveRouting
     }
 
     /**
-     * Loads, in one query, the logins (with roles and permissions) of the managers of these requests' employees into
-     * this instance's cache, so stage() / decidableStage() over a list run no query per row. The requests should have
-     * their employee eager-loaded (LeaveRequest::with('employee')); a request without it loads it here, one by one.
+     * Loads, in one query, the logins (with roles and permissions) of the managers (first and second) of these requests'
+     * employees into this instance's cache, so stage() / decidableStage() over a list run no query per row. The requests
+     * should have their employee eager-loaded (LeaveRequest::with('employee')); a request without it loads it here, one
+     * by one.
      *
      * @param  iterable<LeaveRequest>  $requests
      */
@@ -103,10 +140,10 @@ class LeaveRouting
         $wanted = [];
 
         foreach ($requests as $request) {
-            $managerId = $request->employee?->manager_id;
-
-            if ($managerId !== null && ! array_key_exists((int) $managerId, $this->logins)) {
-                $wanted[(int) $managerId] = true;
+            foreach ($request->employee?->managerIds() ?? [] as $managerId) {
+                if (! array_key_exists($managerId, $this->logins)) {
+                    $wanted[$managerId] = true;
+                }
             }
         }
 
@@ -145,7 +182,7 @@ class LeaveRouting
     public function stage(LeaveRequest $request): ?string
     {
         return match ($request->status) {
-            'pending' => $this->managerApprover($request->employee) !== null ? self::STAGE_MANAGER : self::STAGE_FINAL,
+            'pending' => $this->managerApprovers($request->employee) !== [] ? self::STAGE_MANAGER : self::STAGE_FINAL,
             'manager_approved' => self::STAGE_FINAL,
             default => null,
         };
@@ -189,7 +226,7 @@ class LeaveRouting
             return null;
         }
 
-        if ($stage === self::STAGE_MANAGER && ($this->managerApprover($request->employee)?->is($user) ?? false)) {
+        if ($stage === self::STAGE_MANAGER && $this->isManagerApprover($user, $request->employee)) {
             return self::STAGE_MANAGER;
         }
 
@@ -203,7 +240,7 @@ class LeaveRouting
     }
 
     /**
-     * Whether the user is one of this request's deciders at all (the routed manager now, the manager who decided, or
+     * Whether the user is one of this request's deciders at all (a routed manager now, the manager who decided, or
      * someone who may decide the final step), whatever its state. Anyone else gets 403 before any "already decided"
      * message.
      */
@@ -213,7 +250,7 @@ class LeaveRouting
             return true;
         }
 
-        if (! $this->isRequester($user, $request) && ($this->managerApprover($request->employee)?->is($user) ?? false)) {
+        if (! $this->isRequester($user, $request) && $this->isManagerApprover($user, $request->employee)) {
             return true;
         }
 

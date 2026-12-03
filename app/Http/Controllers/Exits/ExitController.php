@@ -67,7 +67,7 @@ class ExitController extends Controller
         $open = ExitStates::open();
 
         $query = $routing->scope(Resignation::query(), $user)
-            ->with(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name'])
+            ->with(['employee.department:id,name,parent_id', 'employee.department.parent:id,name', 'employee.designation:id,name', 'employee.manager:id,first_name,last_name', 'employee.secondManager:id,first_name,last_name'])
             ->when($tab === 'waiting', fn (Builder $q) => $q->whereKey($waiting))
             ->when($tab === 'open', fn (Builder $q) => $q->whereIn('status', $open))
             ->when($tab === 'ended', fn (Builder $q) => $q->whereNotIn('status', $open))
