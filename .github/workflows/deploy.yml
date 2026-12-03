@@ -80,7 +80,7 @@ jobs:
           php artisan config:clear --ansi
           vendor/bin/pint --parallel --test
           vendor/bin/phpstan analyse --no-progress
-          php artisan test
+          php artisan test --parallel
 
       - name: Stage the release
         id: stage
