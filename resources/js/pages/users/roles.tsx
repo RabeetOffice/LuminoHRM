@@ -36,6 +36,13 @@ import {
     update,
 } from '@/routes/users/roles';
 
+/**
+ * The generated role routes type {role} from the roles table's key: a number where the build can read the schema, a
+ * string where it cannot (CI). The id is the same either way, so it is passed in whichever form the build expects.
+ */
+type RoleParam = Parameters<typeof update>[0];
+const roleParam = (id: number): RoleParam => id as unknown as RoleParam;
+
 type RoleRow = {
     id: number;
     name: string;
@@ -101,7 +108,7 @@ export default function Roles({ roles, groups, adminOnly, canEdit }: Props) {
 
     const save = (role: RoleRow) => {
         router.put(
-            savePermissions(String(role.id)).url,
+            savePermissions(roleParam(role.id)).url,
             { permissions: held(role) },
             {
                 preserveScroll: true,
@@ -117,7 +124,7 @@ export default function Roles({ roles, groups, adminOnly, canEdit }: Props) {
             return;
         }
 
-        router.delete(destroy(String(deleting.id)).url, {
+        router.delete(destroy(roleParam(deleting.id)).url, {
             preserveScroll: true,
             onStart: () => setBusy(true),
             onFinish: () => {
@@ -405,7 +412,7 @@ function RoleNameDialog({
 
         if (mode === 'rename' && role) {
             form.transform((data) => ({ name: data.name }));
-            form.patch(update(String(role.id)).url, options);
+            form.patch(update(roleParam(role.id)).url, options);
         } else {
             form.transform((data) => ({
                 name: data.name,
