@@ -29,7 +29,8 @@ use Spatie\Activitylog\Models\Activity;
  * in ONE transaction with ONE audit entry listing only the fields that changed.
  *
  * Never touches the status or the last working day (ChangeEmployeeStatus does) and never the code unless the actor is an
- * Admin. An employee that has no account yet gets one, exactly like CreateEmployee.
+ * Admin. An employee that has no account yet gets one, exactly like CreateEmployee, as soon as a company email is
+ * added. Clearing the company email disables and unlinks the account (EmployeeWriter::releaseLogin).
  *
  * The caller authorises and validates; see EmployeeWriter for the shape of $data. Only keys present in $data change.
  *
@@ -63,6 +64,12 @@ class UpdateEmployee
     public function linkedExistingUser(): bool
     {
         return $this->writer->linkedExisting();
+    }
+
+    /** Whether the company email was cleared and the login disabled and unlinked because of it. */
+    public function releasedLogin(): bool
+    {
+        return $this->writer->releasedLogin();
     }
 
     /**

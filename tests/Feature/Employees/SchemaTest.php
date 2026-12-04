@@ -119,6 +119,12 @@ it('refuses duplicate email, code, cnic and device user id, and allows many null
     'device_user_id' => ['device_user_id', '4711'],
 ]);
 
+it('allows many employees without a company email', function () {
+    Employee::factory()->count(3)->create(['email' => null]);
+
+    expect(Employee::whereNull('email')->count())->toBe(3);
+});
+
 it('allows many employees without a cnic or machine id', function () {
     Employee::factory()->count(3)->create(['cnic' => null, 'device_user_id' => null]);
 

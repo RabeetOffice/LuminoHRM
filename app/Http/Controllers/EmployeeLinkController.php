@@ -43,17 +43,25 @@ class EmployeeLinkController extends Controller
         }
 
         $skipped = count($ids) - $sent;
+        // Someone with no company email has no login at all; say so instead of leaving it a mystery.
+        $noEmail = $employees->filter(fn (Employee $e) => $e->email === null)->count();
 
         Audit::record('employees', 'Set-password links sent', null, ['requested' => count($ids), 'queued' => $sent, 'skipped' => $skipped], $by);
 
         if ($sent === 0) {
-            return back()->with('error', 'No links were sent. Links go only to logins that are enabled and have never been used.');
+            $none = $noEmail > 0 ? " {$noEmail} ".($noEmail === 1 ? 'has' : 'have').' no company email yet.' : '';
+
+            return back()->with('error', 'No links were sent. Links go only to logins that are enabled and have never been used.'.$none);
         }
 
         $message = "Queued set-password links for {$sent} ".($sent === 1 ? 'employee' : 'employees').'.';
 
         if ($skipped > 0) {
             $message .= " Skipped {$skipped}: they have signed in before, their login is disabled or missing, or only an Admin may send them a link.";
+
+            if ($noEmail > 0) {
+                $message .= " {$noEmail} of them ".($noEmail === 1 ? 'has' : 'have').' no company email yet.';
+            }
         }
 
         return back()->with('success', $message);

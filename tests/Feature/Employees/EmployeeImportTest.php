@@ -27,7 +27,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Spatie\Activitylog\Models\Activity;
 
 const IMP_HEADERS = [
-    'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
+    'First Name*', 'Last Name*', 'Work Email', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
     'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
     'Personal Email', "Father's Name", 'Marital Status', 'Next Increment Month', 'Sales Target', 'Sales Target Currency', 'Sales Target Note', 'IBAN',
@@ -348,10 +348,10 @@ it('refuses a worksheet whose unpacked size is excessive (zip bomb guard)', func
 
 it('refuses a file missing a required column and names it', function () {
     $admin = userWithRole('admin');
-    $headers = array_values(array_diff(IMP_HEADERS, ['Work Email*', 'Department*']));
+    $headers = array_values(array_diff(IMP_HEADERS, ['Department*']));
 
     impPost($admin, impXlsx([impRow()], $headers))
-        ->assertSessionHasErrors(['file' => 'The file is missing required columns: Work Email, Department. Use the header row from the template.']);
+        ->assertSessionHasErrors(['file' => 'The file is missing required columns: Department. Use the header row from the template.']);
 });
 
 it('refuses a file whose header is not in the first row', function () {
@@ -543,6 +543,30 @@ it('reports an email that belongs to the login of another employee', function ()
     [, $preview] = impPreview($admin, [impRow(1, ['Work Email' => 'login@corp.test'])]);
 
     expect(impErrorText($preview, 2))->toContain('This email already belongs to the login of another employee.');
+});
+
+it('imports a row without a work email: no login is made for them', function () {
+    $admin = userWithRole('admin');
+
+    [$token, $preview] = impPreview($admin, [impRow(1, ['Work Email' => '']), impRow(2), impRow(3, ['Work Email' => ''])]);
+
+    expect($preview['totals']['errors'])->toBe(0);
+
+    impRun($admin, $token)->assertRedirect('/employees');
+
+    $noEmail = Employee::whereNull('email')->get();
+    expect($noEmail)->toHaveCount(2)
+        ->and(User::whereIn('employee_id', $noEmail->pluck('id'))->count())->toBe(0)
+        ->and(User::where('employee_id', Employee::firstWhere('email', 'person2@corp.test')->id)->count())->toBe(1);
+});
+
+it('still refuses a malformed work email and a duplicate among rows', function () {
+    $admin = userWithRole('admin');
+
+    [, $preview] = impPreview($admin, [impRow(1, ['Work Email' => 'nope']), impRow(2, ['Work Email' => 'x@corp.test']), impRow(3, ['Work Email' => 'x@corp.test'])]);
+
+    expect($preview['totals']['errors'])->toBeGreaterThan(0)
+        ->and(impErrorText($preview, 2))->toContain('Work Email');
 });
 
 // ---------------------------------------------------------------- managers

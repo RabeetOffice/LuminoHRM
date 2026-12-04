@@ -19,7 +19,7 @@ final class EmployeeHelpSheet implements FromArray, WithCustomValueBinder, WithE
     private const FORMATS = [
         'first_name' => 'Text, up to 100 characters.',
         'last_name' => 'Text, up to 100 characters.',
-        'email' => 'Email address. Must not belong to another employee. Becomes the login.',
+        'email' => 'Company email. Optional: leave blank if not known yet (no login is made until it is added). Must not belong to another employee. Becomes the login.',
         'phone' => 'Text, up to 30 characters.',
         'dob' => 'Date as YYYY-MM-DD (DD/MM/YYYY and Excel dates are also read). At least 16 years before the joining date.',
         'gender' => 'One of the allowed values (any letter case).',

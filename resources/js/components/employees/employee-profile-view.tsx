@@ -88,7 +88,7 @@ export type EmployeeProfile = {
     basic?: {
         first_name: string;
         last_name: string;
-        email: string;
+        email: string | null;
         phone: string | null;
         gender: string | null;
     };
@@ -517,7 +517,10 @@ export function EmployeeProfileView({
                     { label: 'Employee ID', value: employee.code },
                     { label: 'First name', value: basic.first_name },
                     { label: 'Last name', value: basic.last_name },
-                    { label: 'Work email', value: basic.email },
+                    {
+                        label: 'Company email',
+                        value: basic.email ?? 'No company email yet',
+                    },
                     { label: 'Phone', value: basic.phone },
                     { label: 'Gender', value: wordFor(basic.gender) },
                     ...(identity
@@ -795,7 +798,11 @@ export function EmployeeProfileView({
                         {basic && (
                             <>
                                 <InfoRow icon={Mail} label="Email">
-                                    {basic.email}
+                                    {basic.email ?? (
+                                        <span className="text-muted-foreground">
+                                            No company email yet
+                                        </span>
+                                    )}
                                 </InfoRow>
                                 <InfoRow icon={Phone} label="Phone">
                                     {isEmptyValue(basic.phone)

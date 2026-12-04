@@ -21,6 +21,8 @@ use InvalidArgumentException;
  *   the unique index refuses the insert and the whole save runs once more. A code an Admin typed is never retried.
  * - The login: an existing account with this email and no employee is linked (its role kept unless the actor may and
  *   did change it, no email sent); otherwise a new account is created. See EmployeeWriter::provideLogin().
+ * - Without a company email ($data['email'] empty) no login is made and nothing is sent; the login follows when
+ *   UpdateEmployee adds the email.
  * - The set-password link is sent after the commit, and only for a new account when $sendLink is true. Its failure
  *   never undoes the employee: read linkSent() afterwards. With $sendLink false (the Excel import) the account gets a
  *   random password nobody knows and no email goes out.

@@ -18,7 +18,7 @@ use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 const EXP_HEADERS = [
-    'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
+    'First Name*', 'Last Name*', 'Work Email', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
     'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
     'Personal Email', "Father's Name", 'Marital Status', 'Next Increment Month', 'Sales Target', 'Sales Target Currency', 'Sales Target Note', 'IBAN',

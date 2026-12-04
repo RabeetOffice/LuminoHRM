@@ -25,7 +25,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $first_name
  * @property string $last_name
  * @property string|null $photo_path
- * @property string $email
+ * @property string|null $email the company (login) email; null until it is known
  * @property string|null $personal_email contact only: the login stays `email`
  * @property string|null $father_name
  * @property string|null $phone

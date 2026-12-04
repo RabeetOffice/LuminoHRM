@@ -3,6 +3,7 @@
 namespace App\Actions\Employees;
 
 use App\Actions\CreateUserAccount;
+use App\Actions\SetUserActive;
 use App\Actions\UpdateUserAccount;
 use App\Models\Employee;
 use App\Models\EmployeeBankAccount;
@@ -23,8 +24,10 @@ use Illuminate\Validation\ValidationException;
  * Everything here runs inside the caller's database transaction. Model auditing is switched off for the rows written
  * here (disableLogging) because the caller records ONE entry for the whole save.
  *
+ * The company email is optional: an employee without one has no login (provideLogin() does nothing) until it is added.
+ *
  * The data shape every action accepts (flat keys, all optional unless the form requires them):
- *   employee: first_name, last_name, email, personal_email, father_name, phone, dob, gender, marital_status, cnic,
+ *   employee: first_name, last_name, email (company email = login; null for none yet), personal_email, father_name, phone, dob, gender, marital_status, cnic,
  *             department_id, designation_id, manager_id, second_manager_id,
  *             next_increment_month, sales_target, sales_target_currency, sales_target_note,
  *             joining_date, probation_end_date, employment_type, status, device_user_id, employee_code (Admin only),
@@ -55,13 +58,26 @@ class EmployeeWriter
 
     private ?User $createdUser = null;
 
-    public function __construct(private readonly CreateUserAccount $createAccount, private readonly UpdateUserAccount $updateAccount) {}
+    private bool $releasedLogin = false;
+
+    public function __construct(
+        private readonly CreateUserAccount $createAccount,
+        private readonly UpdateUserAccount $updateAccount,
+        private readonly SetUserActive $setActive,
+    ) {}
 
     /** Forget what the previous save did (the actions call this first, so one instance can be reused). */
     public function reset(): void
     {
         $this->linkedExisting = false;
         $this->createdUser = null;
+        $this->releasedLogin = false;
+    }
+
+    /** Whether this save disabled and unlinked the login because the company email was cleared. */
+    public function releasedLogin(): bool
+    {
+        return $this->releasedLogin;
     }
 
     public function linkedExisting(): bool
@@ -252,14 +268,18 @@ class EmployeeWriter
     /**
      * Gives $employee a login: links an existing account that has no employee yet (its role is kept unless the actor
      * may and did change it), or creates one. Runs in the caller's transaction; the set-password link is NOT sent
-     * here (see createdUser()). Returns the account.
+     * here (see createdUser()). Returns the account, or null when the employee has no company email yet (no login).
      *
      * $passwordHash: see CreateUserAccount::create() (server-made hash only; null = a fresh random password).
      *
      * @throws ValidationException when the account belongs to another employee
      */
-    public function provideLogin(Employee $employee, User $by, mixed $postedRole, #[\SensitiveParameter] ?string $passwordHash = null): User
+    public function provideLogin(Employee $employee, User $by, mixed $postedRole, #[\SensitiveParameter] ?string $passwordHash = null): ?User
     {
+        if ($employee->email === null || $employee->email === '') {
+            return null;
+        }
+
         $existing = User::query()
             ->whereRaw('LOWER(email) = ?', [Str::lower($employee->email)])
             ->lockForUpdate()
@@ -294,9 +314,29 @@ class EmployeeWriter
         return $existing;
     }
 
+    /**
+     * The company email was cleared: the person can no longer sign in. The account is disabled (SetUserActive: sessions
+     * end, the last-admin rule applies) and unlinked, and keeps its own email, so a later link by that email still works.
+     * The caller has already checked EmployeeRoles::mayTouchAccount.
+     */
+    public function releaseLogin(User $account, User $by): void
+    {
+        $this->setActive->handle($account, false, $by);
+
+        $account->forceFill(['employee_id' => null])->save();
+        Audit::record('users', 'Login unlinked from employee (company email removed)', $account, ['employee_id' => null], $by);
+        $this->releasedLogin = true;
+    }
+
     /** Keeps the linked account's name, email and (if the actor changed it) role in step, through the Phase 1 path. */
     public function syncLogin(Employee $employee, User $account, User $by, mixed $postedRole): void
     {
+        if ($employee->email === null || $employee->email === '') {
+            $this->releaseLogin($account, $by);
+
+            return;
+        }
+
         $current = EmployeeRoles::currentRole($account);
         $role = EmployeeRoles::resolve($by, $current, $postedRole);
 

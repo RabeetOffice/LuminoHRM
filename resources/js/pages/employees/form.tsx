@@ -50,7 +50,7 @@ type EmployeeRecord = {
     last_name: string;
     name: string;
     photo_url: string | null;
-    email: string;
+    email: string | null;
     personal_email: string | null;
     father_name: string | null;
     phone: string | null;
@@ -365,9 +365,9 @@ function EmployeeFormPage({
                 </Field>
                 <Field
                     id="employee-email"
-                    label="Work email"
+                    label="Company email (login)"
                     error={errors.email}
-                    hint="This is also the login. A link to set a password is emailed when the account is created."
+                    hint="Leave empty if not known yet: no login is made until it is added."
                 >
                     <Input
                         {...fieldAria('employee-email', errors.email, true)}

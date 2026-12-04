@@ -520,7 +520,6 @@ it('validates the rules', function (array $override, string $field) {
     'first name too long' => [['first_name' => str_repeat('a', 101)], 'first_name'],
     'last name required' => [['last_name' => ' '], 'last_name'],
     'last name too long' => [['last_name' => str_repeat('a', 101)], 'last_name'],
-    'email required' => [['email' => ''], 'email'],
     'email malformed' => [['email' => 'not-an-email'], 'email'],
     'cnic 12 digits' => [['cnic' => '42201-1234567'], 'cnic'],
     'cnic letters' => [['cnic' => '4220112345abc'], 'cnic'],

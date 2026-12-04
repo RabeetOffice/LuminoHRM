@@ -16,7 +16,8 @@ final class EmployeeSheet
     public const COLUMNS = [
         'First Name*' => 'first_name',
         'Last Name*' => 'last_name',
-        'Work Email*' => 'email',
+        // Optional: a person can be loaded before the company email is known (no login is made for them).
+        'Work Email' => 'email',
         'Phone' => 'phone',
         'Date of Birth' => 'dob',
         'Gender' => 'gender',

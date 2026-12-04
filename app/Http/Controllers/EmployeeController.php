@@ -167,6 +167,7 @@ class EmployeeController extends Controller
         }
 
         $flash = match (true) {
+            $employee->email === null => ['success', 'Employee added. No login was made: add the company email later.'],
             $create->linkedExistingUser() => ['success', "Employee added and linked to the existing account {$employee->email}. No email was sent."],
             $create->linkSent() => ['success', "Employee added. A link to set a password has been emailed to {$employee->email}."],
             default => ['error', self::LINK_FAILED],
@@ -198,6 +199,7 @@ class EmployeeController extends Controller
             $update->linkedExistingUser() => ['success', 'Employee updated and linked to the existing account. No email was sent.'],
             $update->createdAccount() && ! $update->linkSent() => ['error', self::LINK_FAILED],
             $update->createdAccount() => ['success', "Employee updated. A link to set a password has been emailed to {$email}."],
+            $update->releasedLogin() => ['success', 'Employee updated. The login was disabled because the company email was removed.'],
             default => ['success', 'Employee updated.'],
         };
 

@@ -36,7 +36,7 @@ final class EmployeeRules
     ) {}
 
     /**
-     * The clean-up done before validation: names collapsed, emails trimmed and lower-cased, CNIC without spaces or
+     * The clean-up done before validation: names collapsed, emails trimmed and lower-cased ('' becomes null), CNIC without spaces or
      * dashes, IBAN without spaces and in capitals, currency in capitals ('' becomes null). Returns only the keys it
      * changed, to merge over the input.
      *
@@ -54,7 +54,8 @@ final class EmployeeRules
         }
 
         if (is_string($input['email'] ?? null)) {
-            $merge['email'] = mb_strtolower(trim($input['email']));
+            $lower = mb_strtolower(trim($input['email']));
+            $merge['email'] = $lower === '' ? null : $lower;
         }
 
         if (is_string($input['cnic'] ?? null)) {
@@ -96,7 +97,8 @@ final class EmployeeRules
         $rules = [
             'first_name' => ['bail', 'required', 'string', 'max:100'],
             'last_name' => ['bail', 'required', 'string', 'max:100'],
-            'email' => ['bail', 'required', 'string', 'email', 'max:255', $this->emailIsFree($employee)],
+            // Optional: a person may be added before the company email is known (no login until it is added).
+            'email' => ['bail', 'nullable', 'string', 'email', 'max:255', $this->emailIsFree($employee)],
             'phone' => ['nullable', 'string', 'max:30'],
             'dob' => ['bail', 'nullable', 'date_format:Y-m-d', 'before:today', $this->oldEnough()],
             'gender' => ['nullable', 'string', Rule::in(config('hrm.employees.genders'))],

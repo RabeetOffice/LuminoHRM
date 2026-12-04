@@ -39,6 +39,20 @@ it('queues links only for active logins that have never signed in, and reports t
     expect($entry->properties->toArray())->toMatchArray(['requested' => 5, 'queued' => 1, 'skipped' => 4]);
 });
 
+it('skips people without a company email and says how many', function () {
+    Notification::fake();
+    $admin = userWithRole('admin');
+    [$fresh, $freshUser] = slPerson();
+    $none = Employee::factory()->create(['email' => null]);
+
+    $this->actingAs($admin)->from('/employees')
+        ->post('/employees/send-links', ['ids' => [$fresh->id, $none->id]])
+        ->assertSessionHas('success', 'Queued set-password links for 1 employee. Skipped 1: they have signed in before, their login is disabled or missing, or only an Admin may send them a link. 1 of them has no company email yet.');
+
+    Notification::assertSentTo($freshUser, SetPasswordNotification::class);
+    Notification::assertCount(1);
+});
+
 it('says so when no link could be queued', function () {
     Notification::fake();
     $admin = userWithRole('admin');
