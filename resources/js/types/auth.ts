@@ -3,6 +3,8 @@ export type User = {
     name: string;
     email: string;
     email_verified_at: string | null;
+    /** The person's own employee photo (an authorised URL), or null: initials are shown. */
+    avatar?: string | null;
 };
 
 export type Role = 'admin' | 'hr' | 'manager' | 'employee';

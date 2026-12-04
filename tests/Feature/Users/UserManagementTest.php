@@ -89,7 +89,8 @@ it('redirects guests to the sign-in page', function () {
 
 it('has no delete route under /users: accounts are disabled, never removed', function () {
     $deletes = collect(Route::getRoutes()->getRoutes())->filter(
-        fn ($r) => in_array('DELETE', $r->methods(), true) && str_starts_with(ltrim($r->uri(), '/'), 'users'),
+        // Roles (users/roles/...) may be deleted; accounts may not.
+        fn ($r) => in_array('DELETE', $r->methods(), true) && str_starts_with(ltrim($r->uri(), '/'), 'users') && ! str_starts_with(ltrim($r->uri(), '/'), 'users/roles'),
     );
     expect($deletes)->toHaveCount(0);
 

@@ -17,13 +17,14 @@ it('shares the company timezone from settings in the app prop', function () {
         ->assertInertia(fn ($p) => $p->where('app.timezone', settings('company.timezone')));
 });
 
-it('shares exactly four user fields and no relation loaded on the signed-in user', function () {
+it('shares exactly five user fields (avatar included) and no relation loaded on the signed-in user', function () {
     $user = userWithRole('admin');
     $user->load('roles'); // would be serialised if the model itself were shared
 
     $this->actingAs($user)->get('/dashboard')
         ->assertInertia(fn ($p) => $p
-            ->has('auth.user', 4)
+            ->has('auth.user', 5)
+            ->where('auth.user.avatar', null)
             ->where('auth.user.id', $user->id)
             ->where('auth.user.name', $user->name)
             ->where('auth.user.email', $user->email)

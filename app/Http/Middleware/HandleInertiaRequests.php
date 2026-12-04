@@ -2,9 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Employee;
+use App\Models\User;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\PortalPunch;
 use App\Support\Branding;
+use App\Support\EmployeeFiles;
 use App\Support\EmployeeRoles;
 use App\Support\System\SystemUpdater;
 use Illuminate\Http\Request;
@@ -54,7 +57,12 @@ class HandleInertiaRequests extends Middleware
             ],
             'auth' => [
                 // An explicit list on purpose: sharing the model would serialise any relation a page loads on it.
-                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at']),
+                'user' => $request->user() === null ? null : [
+                    ...$request->user()->only(['id', 'name', 'email', 'email_verified_at']),
+                    // The header and user menu show the person's own employee photo (My Profile > photo); an account
+                    // with no employee record shows initials.
+                    'avatar' => $this->avatar($request->user()),
+                ],
                 // The same answer as the privileged checks (the most powerful role, should an account hold two).
                 'role' => EmployeeRoles::currentRole($request->user()) ?? '',
                 'permissions' => $request->user()?->getAllPermissions()->pluck('name')->values()->all() ?? [],
@@ -76,5 +84,16 @@ class HandleInertiaRequests extends Middleware
                 : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
+    }
+
+    private function avatar(User $user): ?string
+    {
+        if ($user->employee_id === null) {
+            return null;
+        }
+
+        $employee = Employee::query()->select(['id', 'photo_path', 'updated_at'])->find($user->employee_id);
+
+        return $employee === null ? null : EmployeeFiles::photoUrl($employee);
     }
 }

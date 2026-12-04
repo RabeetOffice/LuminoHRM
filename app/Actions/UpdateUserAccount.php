@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\LastAdminGuard;
 use App\Support\Names;
+use App\Support\Roles;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -25,7 +26,7 @@ class UpdateUserAccount
      */
     public function handle(User $user, string $name, string $email, string $role, ?User $actor = null): User
     {
-        if (! in_array($role, config('hrm.roles'), true)) {
+        if (! Roles::exists($role)) {
             throw new InvalidArgumentException("Unknown role [{$role}].");
         }
 

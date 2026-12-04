@@ -129,7 +129,7 @@ final class EmployeeRules
             'attendance_exempt' => ['sometimes', 'boolean'],
             // May clock in / out from the portal (PortalPunchController). Absent means "leave as it is", as above.
             'portal_punch' => ['sometimes', 'boolean'],
-            'role' => ['nullable', 'string', Rule::in(config('hrm.roles'))],
+            'role' => ['nullable', 'string', Rule::in(Roles::names())],
             'address' => ['nullable', 'string', 'max:1000'],
             'emergency_name' => ['nullable', 'string', 'max:100'],
             'emergency_phone' => ['nullable', 'string', 'max:30'],

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountPasswordController;
 use App\Http\Controllers\Assets\AssetController;
 use App\Http\Controllers\Assets\AssetExportController;
 use App\Http\Controllers\Assets\AssetImportController;
@@ -19,12 +20,12 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DesignationController;
 use App\Http\Controllers\EmployeeBulkController;
-use App\Http\Controllers\EmployeeSheetController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeExportController;
 use App\Http\Controllers\EmployeeFileController;
 use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\EmployeeLinkController;
+use App\Http\Controllers\EmployeeSheetController;
 use App\Http\Controllers\Exits\ClearanceController;
 use App\Http\Controllers\Exits\ExitController;
 use App\Http\Controllers\Exits\ExitDocumentController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTypeController;
 use App\Http\Controllers\Leave\MyLeaveController;
 use App\Http\Controllers\MyPayslipController;
+use App\Http\Controllers\MyPhotoController;
 use App\Http\Controllers\MyProfileController;
 use App\Http\Controllers\OrganizationChartController;
 use App\Http\Controllers\Payroll\LoanController;
@@ -51,6 +53,7 @@ use App\Http\Controllers\Payroll\PayrollRunController;
 use App\Http\Controllers\Payroll\PayslipController;
 use App\Http\Controllers\Payroll\SalaryProfileController;
 use App\Http\Controllers\Payroll\TaxReportController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\Settings\AssetCategoryController;
 use App\Http\Controllers\Settings\DeviceController;
 use App\Http\Controllers\Settings\HrmSettingsController;
@@ -81,6 +84,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // My Profile: the signed-in person's own employee record, read-only (an empty state when the account is not linked).
     Route::get('my/profile', [MyProfileController::class, 'show'])->name('my.profile');
+    // Your own photo (any signed-in person linked to an employee record). The upload rules are the employee form's.
+    Route::post('my/photo', [MyPhotoController::class, 'update'])->middleware('throttle:30,1,employee-uploads')->name('my.photo.update');
+    Route::delete('my/photo', [MyPhotoController::class, 'destroy'])->name('my.photo.destroy');
 
     // My Attendance: the signed-in person's own month (no person in the URL; an empty state when not linked).
     Route::get('my/attendance', [MyAttendanceController::class, 'show'])->name('my.attendance');
@@ -482,12 +488,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Users and roles. No delete route: accounts are disabled, never removed.
     Route::middleware('can:users.manage')->prefix('users')->name('users.')->group(function () {
+        // Roles & permissions: anyone with users.manage may look; RoleController lets only the Admin role change anything.
+        Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::patch('roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->name('roles.update');
+        Route::put('roles/{role}/permissions', [RoleController::class, 'permissions'])->whereNumber('role')->name('roles.permissions');
+        Route::delete('roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->name('roles.destroy');
+
         Route::get('/', [UserController::class, 'index'])->name('index');
         Route::post('/', [UserController::class, 'store'])->name('store');
         Route::put('{user}', [UserController::class, 'update'])->name('update');
         Route::patch('{user}/active', [UserController::class, 'toggle'])->name('toggle');
         Route::post('{user}/send-reset', [UserController::class, 'sendReset'])->name('send-reset');
     });
+
+    // "Generate password": an Admin for any account, HR (employees.manage) for a login they may touch and that has no more
+    // power than their own (GenerateUserPassword::mayGenerate, 403). JSON: the password is shown once and never flashed.
+    Route::post('accounts/{user}/password', [AccountPasswordController::class, 'store'])
+        ->whereNumber('user')->middleware('throttle:10,1')->name('accounts.password.generate');
 
     // System > Updates (Admin): what changed in each version, and "Update system", which backs up the database and applies
     // the waiting database changes. New code arrives by itself on every push; its database changes wait for this button.

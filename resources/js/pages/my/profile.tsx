@@ -1,9 +1,14 @@
 import { Head } from '@inertiajs/react';
 import { Info, UserRound } from 'lucide-react';
 import { EmployeeProfileView } from '@/components/employees/employee-profile-view';
+import { PhotoControl } from '@/components/employees/photo-control';
 import type { EmployeeProfile } from '@/components/employees/employee-profile-view';
 import { PageHeader } from '@/components/hrm/page-header';
 import { profile } from '@/routes/my';
+import {
+    destroy as destroyPhoto,
+    update as updatePhoto,
+} from '@/routes/my/photo';
 
 type Props = {
     /** The viewer's own record; null when the account is not linked to an employee. */
@@ -35,8 +40,30 @@ export default function MyProfile({ employee, tabs, showLinkHint }: Props) {
                                 aria-hidden="true"
                                 className="size-4 shrink-0"
                             />
-                            To change your details, contact HR.
+                            To change your details, contact HR. Your photo is
+                            yours to change.
                         </p>
+                        <section
+                            aria-labelledby="my-photo-heading"
+                            className="rounded-xl border bg-card p-4 shadow-xs"
+                        >
+                            <h2
+                                id="my-photo-heading"
+                                className="mb-3 text-sm font-semibold"
+                            >
+                                Your photo
+                            </h2>
+                            <PhotoControl
+                                employeeId={employee.id}
+                                name={employee.name}
+                                photoUrl={employee.photo_url}
+                                canEdit
+                                urls={{
+                                    update: updatePhoto.url(),
+                                    destroy: destroyPhoto.url(),
+                                }}
+                            />
+                        </section>
                         <EmployeeProfileView
                             employee={employee}
                             tabs={tabs}

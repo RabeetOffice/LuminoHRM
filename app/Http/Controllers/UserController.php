@@ -10,6 +10,7 @@ use App\Http\Requests\UserRequest;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\ListQuery;
+use App\Support\Roles;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -27,8 +28,6 @@ use Throwable;
 class UserController extends Controller
 {
     public const STATUSES = ['all', 'active', 'disabled'];
-
-    private const ROLE_LABELS = ['admin' => 'Admin', 'hr' => 'HR', 'manager' => 'Manager', 'employee' => 'Employee'];
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -92,10 +91,8 @@ class UserController extends Controller
                 'active' => User::where('is_active', true)->count(),
                 'disabled' => User::where('is_active', false)->count(),
             ],
-            'roleOptions' => collect(config('hrm.roles'))
-                ->map(fn (string $name) => ['value' => $name, 'label' => self::ROLE_LABELS[$name] ?? ucfirst($name)])
-                ->values()
-                ->all(),
+            // The built-in roles and any custom role (Roles & permissions tab).
+            'roleOptions' => Roles::options(),
             'filters' => [
                 'status' => $status,
                 'role' => $role,
@@ -201,6 +198,6 @@ class UserController extends Controller
     {
         $value = $request->query('role');
 
-        return is_string($value) && in_array($value, config('hrm.roles'), true) ? $value : '';
+        return is_string($value) && Roles::exists($value) ? $value : '';
     }
 }

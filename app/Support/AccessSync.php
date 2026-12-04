@@ -11,7 +11,8 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Idempotent creation of roles, permissions and (optionally) the first Admin.
+ * Idempotent creation of roles, permissions and (optionally) the first Admin. Never overwrites an Admin's edits to a
+ * role's permissions (see syncRolesAndPermissions).
  * Called by RolePermissionSeeder and by the data migration, so production gets
  * its access data from `migrate --force` without a manual seed step.
  */
@@ -37,21 +38,46 @@ class AccessSync
         return $this->createFirstAdmin();
     }
 
+    /**
+     * Runs on every deploy (hrm:sync-access), from System > Updates and from data migrations, so it must never undo what
+     * an Admin set on Users & Roles > Roles & permissions:
+     *
+     * - every permission in config hrm.permissions exists;
+     * - Admin always holds every permission (it can never lose access);
+     * - a built-in role created now (a fresh install) gets its defaults from config;
+     * - a permission created now (a new feature) is given to the roles config lists for it;
+     * - nothing else changes: an existing role keeps exactly the permissions an Admin gave it.
+     *
+     * To give an EXISTING permission to a role on live, write a data migration that does it explicitly.
+     */
     public function syncRolesAndPermissions(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $map = config('hrm.permissions');
+        $existing = Permission::query()->where('guard_name', 'web')->pluck('name')->all();
+        $created = [];
 
         foreach (array_keys($map) as $name) {
+            if (! in_array($name, $existing, true)) {
+                $created[] = (string) $name;
+            }
+
             Permission::findOrCreate((string) $name, 'web');
         }
 
         foreach (config('hrm.roles') as $roleName) {
+            $isNew = ! Role::query()->where('name', $roleName)->where('guard_name', 'web')->exists();
             $role = Role::findOrCreate($roleName, 'web');
-            $role->syncPermissions(
-                array_keys(array_filter($map, fn (array $roles) => in_array($roleName, $roles, true))),
-            );
+            $defaults = array_keys(array_filter($map, fn (array $roles) => in_array($roleName, $roles, true)));
+
+            if ($roleName === Roles::ADMIN) {
+                $role->givePermissionTo(Permission::query()->where('guard_name', 'web')->get());
+            } elseif ($isNew) {
+                $role->syncPermissions($defaults);
+            } elseif ($toAdd = array_values(array_intersect($defaults, $created))) {
+                $role->givePermissionTo($toAdd);
+            }
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

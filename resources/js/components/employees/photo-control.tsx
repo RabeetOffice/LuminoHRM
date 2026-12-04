@@ -24,6 +24,8 @@ type Props = {
     canEdit: boolean;
     /** Called with true while an upload or removal is in flight, so the page can hold its Save button. */
     onBusyChange?: (busy: boolean) => void;
+    /** Where to send the upload and the removal; default: this employee's photo routes (My Profile passes its own). */
+    urls?: { update: string; destroy: string };
 };
 
 const ERROR_ID = 'employee-photo-error';
@@ -40,6 +42,7 @@ export function PhotoControl({
     photoUrl,
     canEdit,
     onBusyChange,
+    urls,
 }: Props) {
     const input = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
@@ -98,7 +101,7 @@ export function PhotoControl({
         setProgress(0);
 
         router.post(
-            updatePhoto.url(employeeId),
+            urls?.update ?? updatePhoto.url(employeeId),
             { photo: file },
             {
                 forceFormData: true,
@@ -132,7 +135,7 @@ export function PhotoControl({
         setBusy(true);
         setError(null);
 
-        router.delete(destroyPhoto.url(employeeId), {
+        router.delete(urls?.destroy ?? destroyPhoto.url(employeeId), {
             async: true,
             errorBag: 'photo',
             preserveScroll: true,

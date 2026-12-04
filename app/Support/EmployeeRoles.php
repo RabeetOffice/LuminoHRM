@@ -87,7 +87,7 @@ final class EmployeeRoles
     {
         $posted = is_string($posted) && $posted !== '' ? $posted : null;
 
-        if ($posted !== null && ! in_array($posted, config('hrm.roles'), true)) {
+        if ($posted !== null && ! Roles::exists($posted)) {
             throw new AuthorizationException('Unknown role.');
         }
 

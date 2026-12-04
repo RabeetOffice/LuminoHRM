@@ -45,7 +45,9 @@ return [
         'rows_per_insert' => 200,
     ],
 
-    // Permission => roles that hold it. Single source of truth for access control.
+    // Permission => roles that hold it BY DEFAULT. Live roles are edited by an Admin on Users & Roles > Roles & permissions
+    // and AccessSync never undoes that: a role gets these defaults only when it is first created, and a NEW permission
+    // (added here plus a data migration calling AccessSync) reaches the roles listed for it. Admin always holds every one.
     // "My Space" pages need no permission: every signed-in user has them.
     'permissions' => [
         'org.manage' => ['admin', 'hr'],
@@ -78,7 +80,8 @@ return [
         'audit.view' => ['admin'],
     ],
 
-    // Every role is created even if it holds no permission (employee).
+    // The built-in roles (never renamed or deleted). Every one is created even if it holds no permission (employee).
+    // Custom roles live only in the database.
     'roles' => ['admin', 'hr', 'manager', 'employee'],
 
     /*

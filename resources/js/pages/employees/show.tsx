@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, RectangleEllipsis, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ChangeStatusButton } from '@/components/employees/change-status-button';
 import { DeleteEmployeeDialog } from '@/components/employees/delete-employee-dialog';
@@ -7,6 +7,7 @@ import { EmployeeProfileView } from '@/components/employees/employee-profile-vie
 import type { EmployeeProfile } from '@/components/employees/employee-profile-view';
 import { PageHeader } from '@/components/hrm/page-header';
 import { Button } from '@/components/ui/button';
+import { GeneratePasswordDialog } from '@/components/users/generate-password-dialog';
 import { edit, index, show } from '@/routes/employees';
 
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
     /** The types the "Add document" dialog offers. */
     documentTypes: string[];
     can: { edit: boolean; changeStatus: boolean; delete: boolean };
+    /** The login's user id when the viewer may generate a password for it, else null. */
+    passwordFor: number | null;
 };
 
 export default function EmployeeProfilePage({
@@ -24,8 +27,10 @@ export default function EmployeeProfilePage({
     statusOptions,
     documentTypes,
     can,
+    passwordFor,
 }: Props) {
     const [deleting, setDeleting] = useState(false);
+    const [generating, setGenerating] = useState(false);
     const { employment } = employee;
 
     return (
@@ -56,6 +61,16 @@ export default function EmployeeProfilePage({
                                     }}
                                     statuses={statusOptions}
                                 />
+                            )}
+                            {passwordFor !== null && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setGenerating(true)}
+                                >
+                                    <RectangleEllipsis />
+                                    Generate password
+                                </Button>
                             )}
                             {can.delete && (
                                 <Button
@@ -89,6 +104,15 @@ export default function EmployeeProfilePage({
                     idPrefix="employee-profile"
                 />
             </div>
+
+            <GeneratePasswordDialog
+                account={
+                    generating && passwordFor !== null
+                        ? { id: passwordFor, name: employee.name }
+                        : null
+                }
+                onClose={() => setGenerating(false)}
+            />
 
             <DeleteEmployeeDialog
                 employee={

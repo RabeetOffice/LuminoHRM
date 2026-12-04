@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\SetPasswordNotification;
 use App\Support\Audit\Audit;
 use App\Support\Names;
+use App\Support\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -60,7 +61,7 @@ class CreateUserAccount
      */
     public function create(string $name, string $email, string $role, ?User $actor = null, #[\SensitiveParameter] ?string $passwordHash = null): User
     {
-        if (! in_array($role, config('hrm.roles'), true)) {
+        if (! Roles::exists($role)) {
             throw new InvalidArgumentException("Unknown role [{$role}].");
         }
 

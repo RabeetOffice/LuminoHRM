@@ -56,15 +56,17 @@ it('matches every cell of the permission map for all four roles', function () {
     expect(count(config('hrm.permissions')))->toBe(25);
 });
 
-it('repairs a permission removed from a role when the sync runs again', function () {
+it('keeps what an Admin set for a role when the sync runs again, but always gives Admin everything', function () {
     $this->seed(RolePermissionSeeder::class);
     Role::findByName('hr')->revokePermissionTo('payroll.run');
     Role::findByName('manager')->givePermissionTo('payroll.approve');
-    expect(Role::findByName('hr')->hasPermissionTo('payroll.run'))->toBeFalse();
+    Role::findByName('admin')->revokePermissionTo('audit.view');
 
     $this->seed(RolePermissionSeeder::class);
 
-    expect(dbMap())->toBe(expectedMap());
+    expect(Role::findByName('hr')->hasPermissionTo('payroll.run'))->toBeFalse()
+        ->and(Role::findByName('manager')->hasPermissionTo('payroll.approve'))->toBeTrue()
+        ->and(dbMap()['admin'])->toBe(expectedMap()['admin']);
 });
 
 it('is safe to run the seeder twice', function () {

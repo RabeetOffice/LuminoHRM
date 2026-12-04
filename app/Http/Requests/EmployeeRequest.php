@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Support\EmployeeRoles;
 use App\Support\EmployeeRules;
+use App\Support\Roles;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -30,7 +31,7 @@ class EmployeeRequest extends FormRequest
 
         $role = $this->input('role');
 
-        if (! is_string($role) || ! in_array($role, config('hrm.roles'), true)) {
+        if (! is_string($role) || ! Roles::exists($role)) {
             return true; // not a 403: validation reports an unknown role
         }
 

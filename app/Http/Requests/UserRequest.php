@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\User;
 use App\Support\Names;
+use App\Support\Roles;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -42,7 +43,7 @@ class UserRequest extends FormRequest
         return [
             'name' => ['bail', 'required', 'string', 'max:255'],
             'email' => ['bail', 'required', 'string', 'email', 'max:255', $this->emailIsFree()],
-            'role' => ['bail', 'required', 'string', Rule::in(config('hrm.roles'))],
+            'role' => ['bail', 'required', 'string', Rule::in(Roles::names())],
         ];
     }
 

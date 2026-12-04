@@ -1,5 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { KeyRound, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
+import {
+    KeyRound,
+    Pencil,
+    Plus,
+    RectangleEllipsis,
+    UserCheck,
+    UserX,
+} from 'lucide-react';
 import { useState } from 'react';
 import UserController from '@/actions/App/Http/Controllers/UserController';
 import { ConfirmDialog } from '@/components/hrm/confirm-dialog';
@@ -11,8 +18,10 @@ import type {
 import { PageHeader } from '@/components/hrm/page-header';
 import { StatusPill } from '@/components/hrm/status-pill';
 import { StatusTabs } from '@/components/hrm/status-tabs';
+import { GeneratePasswordDialog } from '@/components/users/generate-password-dialog';
 import { UserDialog } from '@/components/users/user-dialog';
 import type { RoleOption, UserRow } from '@/components/users/user-dialog';
+import { UsersNav } from '@/components/users/users-nav';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +65,7 @@ export default function Users({ users, counts, roleOptions, filters }: Props) {
         null,
     );
     const [disabling, setDisabling] = useState<UserRow | null>(null);
+    const [generating, setGenerating] = useState<UserRow | null>(null);
     const [busy, setBusy] = useState(false);
 
     const roleLabel = (role: string | null) =>
@@ -238,7 +248,7 @@ export default function Users({ users, counts, roleOptions, filters }: Props) {
         {
             key: 'actions',
             header: <span className="sr-only">Actions</span>,
-            className: 'w-28 sm:w-36',
+            className: 'w-36 sm:w-44',
             cell: (row) => (
                 <div className="flex justify-end gap-1">
                     <Button
@@ -261,6 +271,18 @@ export default function Users({ users, counts, roleOptions, filters }: Props) {
                             onClick={() => sendReset(row)}
                         >
                             <KeyRound />
+                        </Button>
+                    )}
+                    {row.is_active && !row.is_self && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`Generate a password for ${row.name}`}
+                            title="Generate password"
+                            onClick={() => setGenerating(row)}
+                        >
+                            <RectangleEllipsis />
                         </Button>
                     )}
                     {!row.is_self &&
@@ -308,6 +330,8 @@ export default function Users({ users, counts, roleOptions, filters }: Props) {
                         </Button>
                     }
                 />
+
+                <UsersNav current="users" />
 
                 <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
                     <StatusTabs
@@ -397,6 +421,11 @@ export default function Users({ users, counts, roleOptions, filters }: Props) {
                     onClose={() => setEditing(null)}
                 />
             )}
+
+            <GeneratePasswordDialog
+                account={generating}
+                onClose={() => setGenerating(null)}
+            />
 
             <ConfirmDialog
                 open={disabling !== null}

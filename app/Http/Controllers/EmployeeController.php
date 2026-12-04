@@ -6,6 +6,7 @@ use App\Actions\Employees\ChangeEmployeeStatus;
 use App\Actions\Employees\CreateEmployee;
 use App\Actions\Employees\DeleteEmployee;
 use App\Actions\Employees\UpdateEmployee;
+use App\Actions\GenerateUserPassword;
 use App\Exceptions\AccountRuleViolation;
 use App\Http\Requests\EmployeeRequest;
 use App\Http\Requests\EmployeeStatusRequest;
@@ -128,7 +129,8 @@ class EmployeeController extends Controller
 
         // Edit and the status change follow the edit page's rule (employees.manage, and only an Admin touches an Admin or
         // HR login). Delete adds the delete rules and is never offered on your own record (the route refuses it).
-        $mayTouch = EmployeeRoles::mayTouchAccount($user, $employee->user()->first());
+        $login = $employee->user()->first();
+        $mayTouch = EmployeeRoles::mayTouchAccount($user, $login);
         $mayEdit = $access->canManage() && $mayTouch;
 
         return Inertia::render('employees/show', [
@@ -143,6 +145,10 @@ class EmployeeController extends Controller
                 'changeStatus' => $mayEdit,
                 'delete' => ! $own && $mayTouch && $access->canDelete($employee),
             ],
+            // "Generate password": this person's login id when it is active and the viewer may set its password, else null.
+            'passwordFor' => $login !== null && $login->is_active && GenerateUserPassword::mayGenerate($user, $login)
+                ? $login->id
+                : null,
         ]);
     }
 
