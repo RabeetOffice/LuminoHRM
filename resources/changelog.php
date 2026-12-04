@@ -18,6 +18,18 @@
 
 return [
     [
+        'version' => '1.8.0',
+        'date' => '2026-12-04',
+        'title' => 'Staff data from the HR sheet, job descriptions and sales targets',
+        'changes' => [
+            ['new', 'Every designation can have a job description: add or edit it on the Organization page; it shows on the employee profile and on My profile.'],
+            ['new', 'Employees have a personal email (for contact only - the login stays the company email), father\'s name, marital status, IBAN and the month of their next increment.'],
+            ['new', 'Sales target for sellers: a monthly amount, currency and note on the profile and in the employee form.'],
+            ['improved', 'The company structure now follows the HR staff sheet: Production (Content, Social Media, SEO, Technical, Designing, Editing), Sales (UK Publishing House, Northern Star Press, Viral Advice Media, Australia), HR, IT and Accounts, with clean designations and reporting lines. Old designations nobody uses are removed.'],
+            ['improved', 'Everyone\'s details from the sheet are filled in: joining date, contact, CNIC, bank, timing, salary (from December 2026) and targets. People who left are marked terminated.'],
+        ],
+    ],
+    [
         'version' => '1.7.0',
         'date' => '2026-12-03',
         'title' => 'Easier asset hand-overs: assign, transfer and give while adding',

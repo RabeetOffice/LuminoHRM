@@ -53,3 +53,6 @@ yarn-error.log
 /deploy/hostinger/status.*
 /deploy/hostinger/release.txt
 /deploy/hostinger/release.manifest
+
+# HR staff sheet personal data: uploaded once to the server, never committed
+/database/data/
