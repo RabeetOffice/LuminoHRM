@@ -4,6 +4,7 @@ use App\Actions\Assets\SaveAsset;
 use App\Actions\CreateUserAccount;
 use App\Actions\Employees\CreateEmployee;
 use App\Actions\Employees\DeleteEmployee;
+use App\Actions\Employees\EmployeeWriter;
 use App\Actions\SetUserActive;
 use App\Models\Employee;
 use App\Models\User;
@@ -253,10 +254,8 @@ return new class extends Migration
 
         if ($account !== null) {
             try {
-                if ($account->is_active) {
-                    app(SetUserActive::class)->handle($account, false, $by);
-                }
-                $account->forceFill(['employee_id' => null])->save();
+                // The app's own release (as when HR clears the email): disabled, unlinked, remembered for this person.
+                app(EmployeeWriter::class)->releaseLogin($account, $by);
             } catch (Throwable $e) {
                 $this->report['login_email_kept'][] = "{$code}: ".$e->getMessage();
 

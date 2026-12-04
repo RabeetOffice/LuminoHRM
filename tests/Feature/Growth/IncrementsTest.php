@@ -51,6 +51,8 @@ it('works out the due month from the joining month, a stored month and the last 
         ->and(IncrementSchedule::dueMonth('2026-10', '2025-03-10', null, '2026-12-04', 6))->toBe('2026-10')
         // Counted from the last increment when there is one.
         ->and(IncrementSchedule::dueMonth(null, '2025-03-10', '2026-08', '2026-12-04', 6))->toBe('2027-02')
+        // A cycle after a recorded increment that nobody acted on stays due (overdue).
+        ->and(IncrementSchedule::dueMonth(null, '2025-03-10', '2026-04', '2026-12-04', 6))->toBe('2026-10')
         ->and(IncrementSchedule::dueMonth(null, '2025-03-10', null, '2026-12-04', 3))->toBe('2026-12');
 
     expect(IncrementSchedule::status('2026-10', '2026-12-04'))->toBe('overdue')

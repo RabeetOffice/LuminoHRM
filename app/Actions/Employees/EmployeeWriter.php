@@ -16,6 +16,7 @@ use App\Support\Names;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 /**
  * The pieces CreateEmployee and UpdateEmployee share: cleaning the posted data, writing the satellite rows, building the
@@ -51,6 +52,8 @@ class EmployeeWriter
 
     /** Audit description marking a login that was created together with its employee. */
     public const CREATED_WITH_EMPLOYEE = 'Account created with employee record';
+
+    public const RELEASED = 'Login unlinked from employee (company email removed)';
 
     public const BANK_FIELDS = ['bank_name', 'account_title', 'account_number', 'iban'];
 
@@ -311,8 +314,10 @@ class EmployeeWriter
         $this->updateAccount->handle($existing, $employee->full_name, $employee->email, $role ?? $current ?? EmployeeRoles::DEFAULT, actor: $by);
 
         // A login released when the company email was cleared (releaseLogin) was disabled with it: giving the email
-        // back gives the sign-in back, unless the person has left (their login stays off, as a status change leaves it).
-        if (! $existing->is_active && ! in_array($employee->status, ChangeEmployeeStatus::DISABLING, true)) {
+        // back to the SAME person gives the sign-in back, unless they have left. Given to someone else, it stays off: the
+        // previous holder may still know its password (an Admin enables it after setting a new one).
+        if (! $existing->is_active && ! in_array($employee->status, ChangeEmployeeStatus::DISABLING, true)
+            && $this->releasedFrom($existing) === (int) $employee->getKey()) {
             $this->setActive->handle($existing, true, $by);
         }
 
@@ -330,9 +335,26 @@ class EmployeeWriter
     {
         $this->setActive->handle($account, false, $by);
 
+        $previous = $account->employee_id;
         $account->forceFill(['employee_id' => null])->save();
-        Audit::record('users', 'Login unlinked from employee (company email removed)', $account, ['employee_id' => null], $by);
+        Audit::record('users', self::RELEASED, $account, ['employee_id' => null, 'previous_employee_id' => $previous], $by);
         $this->releasedLogin = true;
+    }
+
+    /** The employee this login was last released from (releaseLogin's audit entry), or null. */
+    private function releasedFrom(User $account): ?int
+    {
+        $entry = Activity::query()
+            ->where('log_name', 'users')
+            ->where('subject_type', $account->getMorphClass())
+            ->where('subject_id', $account->getKey())
+            ->where('description', self::RELEASED)
+            ->latest('id')
+            ->first();
+
+        $id = $entry?->properties['previous_employee_id'] ?? null;
+
+        return is_numeric($id) ? (int) $id : null;
     }
 
     /** Keeps the linked account's name, email and (if the actor changed it) role in step, through the Phase 1 path. */

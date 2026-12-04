@@ -112,6 +112,21 @@ it('gives the sign-in back when the cleared email is added again, but not to som
         ->and($user->is_active)->toBe($active);
 })->with([['active', true], ['probation', true], ['resigned', false]]);
 
+it('keeps a released login off when its email is given to a different person', function () {
+    $hr = userWithRole('hr');
+    $user = userWithRole('employee');
+    $first = employeeFor($user);
+    $email = $first->email;
+    $this->actingAs($hr)->put("/employees/{$first->id}", oeEditPayload($first, ['email' => '']))->assertSessionHasNoErrors();
+
+    // The previous holder may still know the password: the new person gets the login linked, but not switched on.
+    $other = Employee::factory()->create(['email' => null]);
+    $this->actingAs($hr)->put("/employees/{$other->id}", oeEditPayload($other, ['email' => $email]))->assertSessionHasNoErrors();
+
+    $user->refresh();
+    expect($user->employee_id)->toBe($other->id)->and($user->is_active)->toBeFalse();
+});
+
 it('lets only an Admin clear the email of an Admin or HR login', function () {
     $target = userWithRole('hr');
     $employee = employeeFor($target);

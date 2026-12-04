@@ -16,11 +16,12 @@ use DateTimeImmutable;
  *   IncrementSchedule::dueMonth('2027-01', '2025-03-10', null, '2026-12-04');   // "2027-01": next_increment_month wins
  *   IncrementSchedule::dueMonth(null, '2025-03-10', null, '2026-12-04');        // "2027-03": Mar 2025 + 6, +12, +18, +24 -> first not past
  *   IncrementSchedule::dueMonth(null, '2025-03-10', '2026-08', '2026-12-04');   // "2027-02": six months after the last increment
+ *   IncrementSchedule::dueMonth(null, '2025-03-10', '2026-04', '2026-12-04');   // "2026-10": overdue, nobody acted on it
  *   IncrementSchedule::status('2026-11', '2026-12-04');                          // "overdue"
  *
  * Due month: the employee's next_increment_month when set (approving or skipping moves it on), else the first cycle month
- * after the last approved increment (or after joining), stepping N months at a time, that is not in the past. Only a
- * stored month can therefore be overdue.
+ * after the last approved increment, even when past (overdue: nobody acted on it); with no increment recorded yet, the
+ * first cycle month after joining that is not in the past (the cycles before the app are unknown).
  */
 final class IncrementSchedule
 {
@@ -118,7 +119,9 @@ final class IncrementSchedule
         $anchor = $lastIncrement ?? substr($joiningDate, 0, 7);
         $due = self::addMonths($anchor, $cycle);
 
-        if ($due < $current) {
+        // Without an increment recorded here, the cycles before the app are unknown (paid or not): the first coming one
+        // is shown. After a recorded increment, a cycle nobody acted on stays due and shows as overdue.
+        if ($due < $current && $lastIncrement === null) {
             // Whole cycles to skip, at once rather than in a loop.
             $behind = self::monthsBetween($due, $current);
             $due = self::addMonths($due, intdiv($behind + $cycle - 1, $cycle) * $cycle);
