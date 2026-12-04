@@ -18,6 +18,24 @@
 
 return [
     [
+        'version' => '1.9.0',
+        'date' => '2026-12-04',
+        'title' => 'Salary increments, sheet editing, a clearer org chart and roles',
+        'changes' => [
+            ['new', 'Growth > Increments: everyone\'s increment is due every 6 months from joining (change it in Increment settings). Propose an increment with a performance rating (1-5, each with a suggested %), see attendance for the period and the sales target, then approve: the new salary starts from that month. Skip a cycle with a reason.'],
+            ['new', 'The dashboard shows whose increment is due this month, overdue or coming up, and HR and Admins get a reminder email.'],
+            ['new', 'Edit as sheet: edit many employees in an Excel-like grid - type, paste from Excel, fill down, undo - and save everything at once.'],
+            ['new', 'Organization chart: a clear tree you can read, a department filter, and "Edit lines" to set who reports to whom by dragging one card onto another.'],
+            ['new', 'Users & Roles > Roles & permissions: see and change what each role may do, and add your own roles.'],
+            ['new', 'Generate password: make a password for someone who does not get emails, copy it or email it; they change it at first sign-in.'],
+            ['new', 'Everyone can add their own profile photo from My profile.'],
+            ['new', 'Employees can be added before they have a company email; their login is made when the email is added.'],
+            ['improved', 'Staff sheet corrections: nine people added, Ireland Publishing House under Sales, reporting lines and timings corrected, dates of birth fixed (day and month were swapped for some people), and attendance rebuilt for the last four months.'],
+            ['removed', 'KPIs and performance reviews (their past records are kept).'],
+            ['fixed', 'Birthdays and increments no longer list people who have left, and several smaller problems found in a full check.'],
+        ],
+    ],
+    [
         'version' => '1.8.0',
         'date' => '2026-12-04',
         'title' => 'Staff data from the HR sheet, job descriptions and sales targets',
