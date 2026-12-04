@@ -10,6 +10,7 @@ use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendanceRebuilder;
 use App\Support\Audit\Audit;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -31,6 +32,9 @@ use Illuminate\Support\Facades\Log;
 return new class extends Migration
 {
     private const SHEET = '2026_12_06_100100_apply_staff_sheet.php';
+
+    /** The same git-ignored file as the staff sheet migration's PAYLOAD. */
+    private const PAYLOAD = 'database/data/staff-sheet-2026-12-04.json';
 
     private const REBUILD_DAYS = 120;
 
@@ -60,11 +64,10 @@ return new class extends Migration
             return;
         }
 
-        $sheet = $this->sheet();
-        $this->apply($sheet->payload());
+        $this->apply($this->sheetCall('payload'));
         $this->rebuildAttendance();
 
-        @unlink(base_path($sheet::PAYLOAD));
+        @unlink(base_path(self::PAYLOAD));
     }
 
     public function down(): void
@@ -72,9 +75,23 @@ return new class extends Migration
         // Intentionally empty: the company's data stays.
     }
 
-    public function sheet(): object
+    /**
+     * Calls a method of the staff sheet migration (an anonymous class, loaded the way the migrator loads it).
+     *
+     * @return array<string, mixed>
+     */
+    private function sheetCall(string $method, mixed ...$args): array
     {
-        return require database_path('migrations/'.self::SHEET);
+        $sheet = require database_path('migrations/'.self::SHEET);
+        $call = [$sheet, $method];
+
+        if (! is_callable($call)) {
+            throw new LogicException("The staff sheet migration has no [{$method}] method.");
+        }
+
+        $result = $call(...$args);
+
+        return is_array($result) ? $result : [];
     }
 
     /**
@@ -84,13 +101,12 @@ return new class extends Migration
     public function apply(array $details): array
     {
         $this->report = [];
-        $sheet = $this->sheet();
         $by = $this->actor();
 
         // First pass builds the departments and designations the new people are created in.
-        $sheet->apply($details);
+        $this->sheetCall('apply', $details);
         $this->addPeople($details, $by);
-        $placed = $sheet->apply($details);
+        $placed = $this->sheetCall('apply', $details);
 
         $this->disableLeaverLogins($by);
         $this->removeLoginEmail('LUM-081', $by);
@@ -304,7 +320,7 @@ return new class extends Migration
 
         try {
             $today = app(AttendanceClock::class)->attendanceToday();
-            $from = max($start, date('Y-m-d', strtotime($today.' -'.self::REBUILD_DAYS.' days')));
+            $from = max($start, Carbon::parse($today)->subDays(self::REBUILD_DAYS)->toDateString());
 
             if ($from <= $today) {
                 app(AttendanceRebuilder::class)->rebuildRange($from, $today);
