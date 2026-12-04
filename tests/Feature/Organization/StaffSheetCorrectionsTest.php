@@ -78,7 +78,9 @@ it('applies the corrections to the people already here', function () {
         ->and(Employee::query()->where('employee_code', 'LUM-003')->sole()->joining_date->format('Y-m-d'))->toBe('2025-07-17')
         ->and(DB::table('asset_assignments')->where('employee_id', $noor->id)->whereNull('returned_on')->exists())->toBeTrue()
         ->and(Employee::query()->whereKey($sami->id)->exists())->toBeFalse()
-        ->and($report['deleted'])->toBe(['LUM-100']);
+        ->and($report['deleted'])->toBe(['LUM-100'])
+        ->and(User::query()->where('email', 'charagh@luminodigital.co')->sole()->hasRole('admin'))->toBeTrue()
+        ->and(User::query()->where('email', 'charagh@luminodigital.co')->value('employee_id'))->toBeNull();
 });
 
 it('changes nothing new on a second run', function () {

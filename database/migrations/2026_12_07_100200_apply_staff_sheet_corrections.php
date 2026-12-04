@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Assets\SaveAsset;
+use App\Actions\CreateUserAccount;
 use App\Actions\Employees\CreateEmployee;
 use App\Actions\Employees\DeleteEmployee;
 use App\Actions\SetUserActive;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Log;
 //   - Noor Ullah's 660cc company car is added under Assets and handed to him.
 //   - Sami (LUM-100) is deleted when nothing holds the record (payroll, leave, assets); else he stays terminated and
 //     the reason is reported.
+//   - The owner (Charagh Kumar, the "Boss") gets an Admin login at charagh@luminodigital.co (no employee record).
 //   - Attendance is decided again for the last 120 days (the first import gave everyone a joining date of 2026-12-01,
 //     so earlier days were never built for most people).
 // The personal data comes from the same git-ignored file as before (uploaded once more, deleted after).
@@ -54,6 +56,10 @@ return new class extends Migration
     private const MAHAD_JOINED = '2025-07-17';
 
     private const MADE_INACTIVE = ['LUM-071'];
+
+    private const BOSS_NAME = 'Charagh Kumar';
+
+    private const BOSS_EMAIL = 'charagh@luminodigital.co';
 
     /** @var array<string, list<string>> */
     private array $report = [];
@@ -114,12 +120,35 @@ return new class extends Migration
         $this->setJoiningDate('LUM-003', self::MAHAD_JOINED);
         $this->giveCar('LUM-096', $by);
         $this->removeEmployee('LUM-100', $by);
+        $this->addBoss($by);
 
         $report = $this->report + ['sheet' => $placed];
         Audit::tryRecord('employees', 'HR staff sheet corrections applied (1.9.0)', null, ['report' => $report]);
         Log::info('HR staff sheet corrections applied', $report);
 
         return $report;
+    }
+
+    /**
+     * The owner (the "Boss") gets an Admin login without an employee record (he is not on the payroll or the machine).
+     * No email is sent here: an Admin sends the set-password link from Users & Roles, or he uses "Forgot password".
+     */
+    private function addBoss(User $by): void
+    {
+        $account = User::query()->whereRaw('LOWER(email) = ?', [self::BOSS_EMAIL])->first();
+
+        if ($account === null) {
+            app(CreateUserAccount::class)->create(self::BOSS_NAME, self::BOSS_EMAIL, 'admin', $by);
+            $this->report['boss_login_added'][] = self::BOSS_EMAIL;
+
+            return;
+        }
+
+        if (! $account->hasRole('admin')) {
+            $account->assignRole('admin');
+            Audit::tryRecord('users', 'Role changed', $account, ['attributes' => ['role' => 'admin']]);
+            $this->report['boss_made_admin'][] = self::BOSS_EMAIL;
+        }
     }
 
     /** The first active Admin: the actions record who did what. */
