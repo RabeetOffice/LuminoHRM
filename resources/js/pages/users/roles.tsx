@@ -101,7 +101,7 @@ export default function Roles({ roles, groups, adminOnly, canEdit }: Props) {
 
     const save = (role: RoleRow) => {
         router.put(
-            savePermissions(role.id).url,
+            savePermissions(String(role.id)).url,
             { permissions: held(role) },
             {
                 preserveScroll: true,
@@ -117,7 +117,7 @@ export default function Roles({ roles, groups, adminOnly, canEdit }: Props) {
             return;
         }
 
-        router.delete(destroy(deleting.id).url, {
+        router.delete(destroy(String(deleting.id)).url, {
             preserveScroll: true,
             onStart: () => setBusy(true),
             onFinish: () => {
@@ -405,7 +405,7 @@ function RoleNameDialog({
 
         if (mode === 'rename' && role) {
             form.transform((data) => ({ name: data.name }));
-            form.patch(update(role.id).url, options);
+            form.patch(update(String(role.id)).url, options);
         } else {
             form.transform((data) => ({
                 name: data.name,
