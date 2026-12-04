@@ -6,6 +6,7 @@ import {
     KeyRound,
     Pencil,
     Plus,
+    Table2,
     Trash2,
     Upload,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ import {
     importMethod,
     index,
     sendLinks,
+    sheet,
     show,
 } from '@/routes/employees';
 
@@ -59,7 +61,7 @@ type EmployeeRow = {
     id: number;
     code: string;
     name: string;
-    email: string;
+    email: string | null;
     photo_url: string | null;
     department: string;
     designation: string;
@@ -265,6 +267,14 @@ export default function Employees({
           ? ' matching'
           : '';
 
+    // "Edit as sheet": the ticked rows, else everyone matching the filters (the server finds them again).
+    const sheetHref = sheet({
+        query:
+            selected.length > 0 && !allMatching
+                ? { ids: selected.join(',') }
+                : exportQuery,
+    });
+
     const visit = (
         changes: Parameters<typeof nextTableUrl>[1],
         replace = false,
@@ -352,7 +362,11 @@ export default function Employees({
                             {row.name}
                         </Link>
                         <div className="max-w-40 truncate text-xs text-muted-foreground">
-                            {row.email}
+                            {row.email ?? (
+                                <span className="text-muted-foreground">
+                                    No company email yet
+                                </span>
+                            )}
                         </div>
                         {/* The columns hidden below xl (a laptop with the sidebar open has about 650px), stacked under the name. */}
                         <div className="text-xs text-muted-foreground xl:hidden">
@@ -517,6 +531,14 @@ export default function Employees({
                                     </Link>
                                 </Button>
                             )}
+                            {bulkOptions && (
+                                <Button asChild variant="outline">
+                                    <Link href={sheetHref}>
+                                        <Table2 />
+                                        Edit as sheet
+                                    </Link>
+                                </Button>
+                            )}
                             {can.manage && addButton}
                         </>
                     }
@@ -602,6 +624,19 @@ export default function Employees({
                                         >
                                             <Pencil />
                                             Edit selected
+                                        </Button>
+                                    )}
+                                    {bulkOptions && (
+                                        <Button
+                                            asChild
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={selectedCount > MAX_BULK}
+                                        >
+                                            <Link href={sheetHref}>
+                                                <Table2 />
+                                                Edit as sheet
+                                            </Link>
                                         </Button>
                                     )}
                                 </div>

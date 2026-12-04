@@ -19,6 +19,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DesignationController;
 use App\Http\Controllers\EmployeeBulkController;
+use App\Http\Controllers\EmployeeSheetController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeExportController;
 use App\Http\Controllers\EmployeeFileController;
@@ -164,6 +165,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Bulk edit from the list (ticked rows, or every row matching its filters): preview, then save all or nothing.
         Route::post('bulk/preview', [EmployeeBulkController::class, 'preview'])->name('bulk.preview');
         Route::post('bulk', [EmployeeBulkController::class, 'update'])->name('bulk.update');
+        // The same people as a spreadsheet (ticked rows, or the list's filters): open it, then save the changed cells all or nothing.
+        Route::get('sheet', [EmployeeSheetController::class, 'show'])->name('sheet');
+        Route::post('sheet', [EmployeeSheetController::class, 'update'])->name('sheet.update');
         Route::post('/', [EmployeeController::class, 'store'])->name('store');
         Route::get('{employee}/edit', [EmployeeController::class, 'edit'])->whereNumber('employee')->name('edit');
         Route::put('{employee}', [EmployeeController::class, 'update'])->whereNumber('employee')->name('update');
