@@ -86,3 +86,31 @@ it('shows the designation count on each department row', function () {
     $this->actingAs(userWithRole('admin'))->get('/organization')
         ->assertInertia(fn ($p) => $p->where('departments.data.0.designations_count', 2));
 });
+
+it('saves a designation job description, keeps its line breaks and clears it when blank', function () {
+    $a = Department::create(['name' => 'A']);
+    $admin = userWithRole('admin');
+
+    $this->actingAs($admin)->post('/organization/designations', ['name' => 'Closer', 'department_id' => $a->id, 'job_description' => "  Calls leads.\nBooks demos.  "])
+        ->assertSessionHasNoErrors();
+
+    $g = Designation::where('name', 'Closer')->firstOrFail();
+    expect($g->job_description)->toBe("Calls leads.\nBooks demos.");
+
+    $this->actingAs($admin)->get('/organization?tab=designations')
+        ->assertInertia(fn ($p) => $p->where('designations.data.0.job_description', "Calls leads.\nBooks demos."));
+
+    $this->actingAs($admin)->put("/organization/designations/{$g->id}", ['name' => 'Closer', 'department_id' => $a->id, 'job_description' => "   \n "])
+        ->assertSessionHasNoErrors();
+    expect($g->fresh()->job_description)->toBeNull();
+});
+
+it('rejects a job description over 5000 characters', function () {
+    $a = Department::create(['name' => 'A']);
+
+    $this->actingAs(userWithRole('admin'))
+        ->post('/organization/designations', ['name' => 'Closer', 'department_id' => $a->id, 'job_description' => str_repeat('x', 5001)])
+        ->assertSessionHasErrors('job_description');
+
+    expect(Designation::count())->toBe(0);
+});

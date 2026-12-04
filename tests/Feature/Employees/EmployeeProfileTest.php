@@ -140,9 +140,9 @@ it('shows an admin any record with all six groups and every tab', function () {
         ->and($props['employee']['basic'])->toBe([
             'first_name' => 'Ayesha', 'last_name' => 'Khan', 'email' => $e->email, 'phone' => '0300-1112223', 'gender' => 'female',
         ])
-        ->and($props['employee']['identity'])->toBe(['cnic' => EPR_CNIC_FORMATTED, 'dob' => EPR_DOB])
-        ->and($props['employee']['contact'])->toBe(['address' => EPR_ADDRESS, 'emergency_name' => EPR_EMERGENCY_NAME, 'emergency_phone' => EPR_EMERGENCY_PHONE])
-        ->and($props['employee']['banking'])->toBe(['bank_name' => EPR_BANK, 'account_title' => EPR_ACCOUNT_TITLE, 'account_number' => EPR_ACCOUNT])
+        ->and($props['employee']['identity'])->toBe(['cnic' => EPR_CNIC_FORMATTED, 'dob' => EPR_DOB, 'father_name' => null, 'marital_status' => null])
+        ->and($props['employee']['contact'])->toBe(['personal_email' => null, 'address' => EPR_ADDRESS, 'emergency_name' => EPR_EMERGENCY_NAME, 'emergency_phone' => EPR_EMERGENCY_PHONE])
+        ->and($props['employee']['banking'])->toBe(['bank_name' => EPR_BANK, 'account_title' => EPR_ACCOUNT_TITLE, 'account_number' => EPR_ACCOUNT, 'iban' => null])
         ->and($props['employee']['documents']['items'])->toHaveCount(1);
 });
 
@@ -338,8 +338,8 @@ it('shows the documents group as an empty list when there are none, and never an
     $props = eprProps($this->actingAs(userWithRole('admin'))->get("/employees/{$e->id}")->assertOk());
 
     expect($props['employee']['documents'])->toBe(['items' => []])
-        ->and($props['employee']['contact'])->toBe(['address' => null, 'emergency_name' => null, 'emergency_phone' => null])
-        ->and($props['employee']['banking'])->toBe(['bank_name' => null, 'account_title' => null, 'account_number' => null]);
+        ->and($props['employee']['contact'])->toBe(['personal_email' => null, 'address' => null, 'emergency_name' => null, 'emergency_phone' => null])
+        ->and($props['employee']['banking'])->toBe(['bank_name' => null, 'account_title' => null, 'account_number' => null, 'iban' => null]);
 });
 
 // ---------------------------------------------------------------- nothing restricted leaks
@@ -479,4 +479,35 @@ it('shares the info flash message with the page', function () {
     $props = eprProps($this->actingAs($hr)->get("/employees/{$e->id}"));
 
     expect($props['flash'])->toHaveKey('info');
+});
+
+// ---------------------------------------------------------------- staff sheet fields (1.8.0)
+
+it('gives the profile the new personal fields, the IBAN and the designation job description', function () {
+    $e = eprRecord(['father_name' => 'Imran Khan', 'marital_status' => 'married', 'personal_email' => 'home@mail.test']);
+    $e->designation->update(['job_description' => "Builds things.\nFixes things."]);
+    $e->bankAccount->update(['iban' => 'PK36MEZN0000001234567890']);
+
+    $props = eprProps($this->actingAs(userWithRole('hr'))->get("/employees/{$e->id}")->assertOk());
+
+    expect($props['employee']['identity'])->toMatchArray(['father_name' => 'Imran Khan', 'marital_status' => 'married'])
+        ->and($props['employee']['contact']['personal_email'])->toBe('home@mail.test')
+        ->and($props['employee']['banking']['iban'])->toBe('PK36MEZN0000001234567890')
+        ->and($props['employee']['employment']['job_description'])->toBe("Builds things.\nFixes things.");
+});
+
+it('shows the sales target and increment month to HR only, never to a manager looking at a report', function () {
+    [$managerUser, , $report] = eprTeam();
+    $report->update(['sales_target' => 15000, 'sales_target_currency' => 'GBP', 'sales_target_note' => 'Per month', 'next_increment_month' => '2026-07']);
+
+    $asHr = eprProps($this->actingAs(userWithRole('hr'))->get("/employees/{$report->id}")->assertOk())['employee']['employment'];
+    $asManager = eprProps($this->actingAs($managerUser)->get("/employees/{$report->id}")->assertOk())['employee']['employment'];
+
+    expect($asHr)->toMatchArray(['sales_target' => 15000, 'sales_target_currency' => 'GBP', 'sales_target_note' => 'Per month', 'next_increment_month' => '2026-07'])
+        ->and($asManager)->not->toHaveKeys(['sales_target', 'sales_target_currency', 'sales_target_note', 'next_increment_month'])
+        // A manager sees the role description, not the person's private details.
+        ->and(array_key_exists('job_description', $asManager))->toBeTrue();
+
+    $managerView = eprProps($this->actingAs($managerUser)->get("/employees/{$report->id}"))['employee'];
+    expect(array_keys($managerView))->not->toContain('identity')->not->toContain('contact')->not->toContain('banking');
 });

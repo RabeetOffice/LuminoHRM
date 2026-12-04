@@ -36,8 +36,9 @@ final class EmployeeRules
     ) {}
 
     /**
-     * The clean-up done before validation: names collapsed, email trimmed and lower-cased, CNIC without spaces or
-     * dashes ('' becomes null). Returns only the keys it changed, to merge over the input.
+     * The clean-up done before validation: names collapsed, emails trimmed and lower-cased, CNIC without spaces or
+     * dashes, IBAN without spaces and in capitals, currency in capitals ('' becomes null). Returns only the keys it
+     * changed, to merge over the input.
      *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
@@ -61,6 +62,26 @@ final class EmployeeRules
             $merge['cnic'] = $stripped === '' ? null : $stripped;
         }
 
+        // The personal email is for contact only: no uniqueness, but the same trim and case as the work email.
+        if (is_string($input['personal_email'] ?? null)) {
+            $lower = mb_strtolower(trim($input['personal_email']));
+            $merge['personal_email'] = $lower === '' ? null : $lower;
+        }
+
+        if (is_string($input['father_name'] ?? null)) {
+            $merge['father_name'] = Names::normalise($input['father_name']) ?: null;
+        }
+
+        if (is_string($input['iban'] ?? null)) {
+            $stripped = mb_strtoupper((string) preg_replace('/\s+/u', '', $input['iban']));
+            $merge['iban'] = $stripped === '' ? null : $stripped;
+        }
+
+        if (is_string($input['sales_target_currency'] ?? null)) {
+            $upper = mb_strtoupper(trim($input['sales_target_currency']));
+            $merge['sales_target_currency'] = $upper === '' ? null : $upper;
+        }
+
         return $merge;
     }
 
@@ -80,6 +101,10 @@ final class EmployeeRules
             'dob' => ['bail', 'nullable', 'date_format:Y-m-d', 'before:today', $this->oldEnough()],
             'gender' => ['nullable', 'string', Rule::in(config('hrm.employees.genders'))],
             'cnic' => ['nullable', 'string', 'regex:/^\d{13}$/', Rule::unique('employees', 'cnic')->ignore($id)],
+            // Staff sheet fields (1.8.0). The personal email is for contact only (the login stays `email`), so it is not unique.
+            'personal_email' => ['nullable', 'string', 'email', 'max:255'],
+            'father_name' => ['nullable', 'string', 'max:100'],
+            'marital_status' => ['nullable', 'string', Rule::in(config('hrm.employees.marital_statuses'))],
             'department_id' => ['bail', 'required', 'integer', 'exists:departments,id'],
             'designation_id' => ['bail', 'required', 'integer', 'exists:designations,id', $this->designationBelongsToDepartment()],
             'manager_id' => ['bail', 'nullable', 'integer', 'exists:employees,id', $this->managerIsAllowed($employee)],
@@ -88,6 +113,12 @@ final class EmployeeRules
             'second_manager_id' => ['bail', 'sometimes', 'nullable', 'integer', 'exists:employees,id', $this->managerIsAllowed($employee, 'second_manager_id'), $this->secondManagerIsAllowed($employee)],
             'joining_date' => ['bail', 'required', 'date_format:Y-m-d'],
             'probation_end_date' => ['bail', 'nullable', 'date_format:Y-m-d', 'after:joining_date'],
+            // The month the next increment is due ("2026-03"), a reminder for HR; not a salary change.
+            'next_increment_month' => ['nullable', 'string', 'date_format:Y-m'],
+            // A seller's monthly target: a whole amount, optionally with a currency and a note.
+            'sales_target' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'sales_target_currency' => ['nullable', 'string', Rule::in(config('hrm.employees.sales_currencies'))],
+            'sales_target_note' => ['nullable', 'string', 'max:255'],
             'employment_type' => ['required', 'string', Rule::in(config('hrm.employees.employment_types'))],
             'device_user_id' => ['nullable', 'string', 'max:20', Rule::unique('employees', 'device_user_id')->ignore($id)],
             // Attendance (Phase 3). Absent from the input means "leave as it is" (the Excel import never sends them,
@@ -103,6 +134,7 @@ final class EmployeeRules
             'bank_name' => ['nullable', 'string', 'max:100'],
             'account_title' => ['nullable', 'string', 'max:100'],
             'account_number' => ['nullable', 'string', 'max:50'],
+            'iban' => ['nullable', 'string', 'max:34', 'regex:/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/'],
         ];
 
         if ($employee === null) {
@@ -140,6 +172,14 @@ final class EmployeeRules
             'emergency_name' => 'emergency contact name',
             'emergency_phone' => 'emergency contact phone',
             'account_number' => 'account number',
+            'personal_email' => 'personal email',
+            'father_name' => "father's name",
+            'marital_status' => 'marital status',
+            'next_increment_month' => 'next increment month',
+            'sales_target' => 'sales target',
+            'sales_target_currency' => 'sales target currency',
+            'sales_target_note' => 'sales target note',
+            'iban' => 'IBAN',
         ];
     }
 
@@ -155,6 +195,8 @@ final class EmployeeRules
             'dob.before' => 'The date of birth must be in the past.',
             'probation_end_date.after' => 'The probation end date must be after the joining date.',
             'status.in' => 'A new employee starts as Active or on Probation.',
+            'iban.regex' => 'The IBAN must start with two letters and two digits, then letters or digits (spaces are fine), for example PK36MEZN0000001234567890.',
+            'next_increment_month.date_format' => 'The next increment month must look like 2026-03.',
         ];
     }
 

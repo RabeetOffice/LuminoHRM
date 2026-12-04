@@ -20,12 +20,14 @@ it('creates the tables and columns', function () {
         'shift_id', 'attendance_exempt', // Phase 3
         'portal_punch', // 2026-12-04
         'second_manager_id', // 2026-12-05
+        'personal_email', 'father_name', 'marital_status', 'next_increment_month', // 1.8.0
+        'sales_target', 'sales_target_currency', 'sales_target_note',
     ])
         ->and(Schema::getColumnListing('employee_contacts'))->toEqualCanonicalizing([
             'id', 'employee_id', 'address', 'emergency_name', 'emergency_phone', 'created_at', 'updated_at',
         ])
         ->and(Schema::getColumnListing('employee_bank_accounts'))->toEqualCanonicalizing([
-            'id', 'employee_id', 'bank_name', 'account_title', 'account_number', 'created_at', 'updated_at',
+            'id', 'employee_id', 'bank_name', 'account_title', 'account_number', 'iban', 'created_at', 'updated_at',
         ])
         ->and(Schema::getColumnListing('employee_documents'))->toEqualCanonicalizing([
             'id', 'employee_id', 'type', 'title', 'file_path', 'original_name', 'mime', 'size_bytes', 'expiry_date',

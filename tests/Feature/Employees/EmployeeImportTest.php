@@ -30,6 +30,7 @@ const IMP_HEADERS = [
     'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
     'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
+    'Personal Email', "Father's Name", 'Marital Status', 'Next Increment Month', 'Sales Target', 'Sales Target Currency', 'Sales Target Note', 'IBAN',
 ];
 
 const IMP_SUCCESS = "Login links were not sent — select employees on the list and choose 'Send set-password links'.";
@@ -245,8 +246,8 @@ it('serves a template with the exact header row, an example row and a help sheet
 
     $sheet = $book->getSheetByName('Employees');
     expect($sheet)->not->toBeNull();
-    expect($sheet->rangeToArray('A1:V1')[0])->toBe(IMP_HEADERS);
-    expect($sheet->getCell('W1')->getValue())->toBeNull();
+    expect($sheet->rangeToArray('A1:AD1')[0])->toBe(IMP_HEADERS);
+    expect($sheet->getCell('AE1')->getValue())->toBeNull();
     expect($sheet->getStyle('A1')->getFont()->getBold())->toBeTrue();
     expect($sheet->getFreezePane())->toBe('A2');
     expect((string) $sheet->getCell('A2')->getValue())->toStartWith('EXAMPLE');
@@ -379,14 +380,14 @@ it('matches headers ignoring case, spaces and the star, and ignores unknown colu
     $headers = array_map(fn ($h) => '  '.strtoupper(str_replace('*', '', $h)).' ', IMP_HEADERS);
     $headers[] = 'Notes';
     $row = impRow();
-    $row['NOTES'] = 'ignore me';
 
     $file = impXlsx([], $headers, function (Spreadsheet $book) use ($row) {
         $sheet = $book->getActiveSheet();
         foreach (array_values($row) as $i => $value) {
             $sheet->setCellValueExplicit([$i + 1, 2], (string) $value, DataType::TYPE_STRING);
         }
-        $sheet->setCellValueExplicit([22, 2], 'ignore me', DataType::TYPE_STRING);
+        // The unknown column is the last one, after the template's columns.
+        $sheet->setCellValueExplicit([count(IMP_HEADERS) + 1, 2], 'ignore me', DataType::TYPE_STRING);
     });
 
     $response = impPost($admin, $file)->assertSessionHasNoErrors();

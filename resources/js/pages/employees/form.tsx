@@ -32,6 +32,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { formatClockRange } from '@/lib/clock-time';
 import {
+    cleanIban,
+    cleanWholeNumber,
     designationsFor,
     explicitShiftChoices,
     firstTabWithError,
@@ -49,9 +51,12 @@ type EmployeeRecord = {
     name: string;
     photo_url: string | null;
     email: string;
+    personal_email: string | null;
+    father_name: string | null;
     phone: string | null;
     dob: string | null;
     gender: string | null;
+    marital_status: string | null;
     cnic: string | null;
     department_id: number;
     designation_id: number;
@@ -59,6 +64,10 @@ type EmployeeRecord = {
     second_manager_id: number | null;
     joining_date: string;
     probation_end_date: string | null;
+    next_increment_month: string | null;
+    sales_target: number | null;
+    sales_target_currency: string | null;
+    sales_target_note: string | null;
     employment_type: string;
     status: string;
     last_working_day: string | null;
@@ -75,6 +84,7 @@ type EmployeeRecord = {
     bank_name: string | null;
     account_title: string | null;
     account_number: string | null;
+    iban: string | null;
 };
 
 type Props = {
@@ -85,6 +95,8 @@ type Props = {
     departments: { id: number; name: string }[];
     designations: { id: number; name: string; department_id: number }[];
     genders: string[];
+    maritalStatuses: string[];
+    salesCurrencies: string[];
     employmentTypes: string[];
     statusOptions: string[];
     roleOptions: { value: string; label: string }[];
@@ -113,6 +125,8 @@ const LABELS: Record<string, string> = {
     male: 'Male',
     female: 'Female',
     other: 'Other',
+    single: 'Single',
+    married: 'Married',
     full_time: 'Full time',
     part_time: 'Part time',
     contract: 'Contract',
@@ -133,6 +147,8 @@ function EmployeeFormPage({
     departments,
     designations: initialDesignations,
     genders,
+    maritalStatuses,
+    salesCurrencies,
     employmentTypes,
     statusOptions,
     roleOptions,
@@ -149,9 +165,12 @@ function EmployeeFormPage({
         last_name: employee?.last_name ?? '',
         employee_code: employee?.code ?? '',
         email: employee?.email ?? '',
+        personal_email: employee?.personal_email ?? '',
+        father_name: employee?.father_name ?? '',
         phone: employee?.phone ?? '',
         dob: employee?.dob ?? '',
         gender: employee?.gender ?? '',
+        marital_status: employee?.marital_status ?? '',
         cnic: formatCnic(employee?.cnic ?? ''),
         department_id: employee ? String(employee.department_id) : '',
         designation_id: employee ? String(employee.designation_id) : '',
@@ -161,6 +180,14 @@ function EmployeeFormPage({
             : '',
         joining_date: employee?.joining_date ?? '',
         probation_end_date: employee?.probation_end_date ?? '',
+        next_increment_month: employee?.next_increment_month ?? '',
+        sales_target:
+            employee?.sales_target === null ||
+            employee?.sales_target === undefined
+                ? ''
+                : String(employee.sales_target),
+        sales_target_currency: employee?.sales_target_currency ?? '',
+        sales_target_note: employee?.sales_target_note ?? '',
         employment_type: employee?.employment_type ?? 'full_time',
         status: employee?.status ?? 'active',
         device_user_id: employee?.device_user_id ?? '',
@@ -174,6 +201,7 @@ function EmployeeFormPage({
         bank_name: employee?.bank_name ?? '',
         account_title: employee?.account_title ?? '',
         account_number: employee?.account_number ?? '',
+        iban: employee?.iban ?? '',
     });
 
     // True while a photo or document request is in flight: Save waits, so it cannot cancel or race the upload.
@@ -393,6 +421,51 @@ function EmployeeFormPage({
                     </Select>
                 </Field>
                 <Field
+                    id="employee-father_name"
+                    label="Father's name"
+                    error={errors.father_name}
+                >
+                    <Input
+                        {...text('father_name')}
+                        maxLength={100}
+                        autoComplete="off"
+                    />
+                </Field>
+                <Field
+                    id="employee-marital_status"
+                    label="Marital status"
+                    error={errors.marital_status}
+                >
+                    <Select
+                        value={
+                            data.marital_status === ''
+                                ? NONE
+                                : data.marital_status
+                        }
+                        onValueChange={(value) =>
+                            set('marital_status', value === NONE ? '' : value)
+                        }
+                    >
+                        <SelectTrigger
+                            {...fieldAria(
+                                'employee-marital_status',
+                                errors.marital_status,
+                            )}
+                            className="w-full"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NONE}>Not specified</SelectItem>
+                            {maritalStatuses.map((status) => (
+                                <SelectItem key={status} value={status}>
+                                    {label(status)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </Field>
+                <Field
                     id="employee-cnic"
                     label="CNIC"
                     error={errors.cnic}
@@ -595,6 +668,23 @@ function EmployeeFormPage({
                     {...text('probation_end_date')}
                     type="date"
                     min={data.joining_date || undefined}
+                />
+            </Field>
+            <Field
+                id="employee-next_increment_month"
+                label="Next increment month"
+                error={errors.next_increment_month}
+                hint="A reminder for HR. It does not change the salary."
+            >
+                <Input
+                    {...fieldAria(
+                        'employee-next_increment_month',
+                        errors.next_increment_month,
+                        true,
+                    )}
+                    type="month"
+                    value={data.next_increment_month}
+                    onChange={(e) => set('next_increment_month', e.target.value)}
                 />
             </Field>
             {editing ? (
@@ -803,11 +893,104 @@ function EmployeeFormPage({
                     </SelectContent>
                 </Select>
             </Field>
+            <fieldset className="grid gap-5 rounded-lg border p-4 sm:col-span-2 sm:grid-cols-2">
+                <legend className="px-1 text-sm font-medium">
+                    Sales target
+                </legend>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                    For people who sell: the target for one month. Leave it
+                    empty for everyone else.
+                </p>
+                <Field
+                    id="employee-sales_target"
+                    label="Amount per month"
+                    error={errors.sales_target}
+                >
+                    <Input
+                        {...text('sales_target')}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                            set('sales_target', cleanWholeNumber(e.target.value))
+                        }
+                        placeholder="15000"
+                        autoComplete="off"
+                    />
+                </Field>
+                <Field
+                    id="employee-sales_target_currency"
+                    label="Currency"
+                    error={errors.sales_target_currency}
+                >
+                    <Select
+                        value={
+                            data.sales_target_currency === ''
+                                ? NONE
+                                : data.sales_target_currency
+                        }
+                        onValueChange={(value) =>
+                            set(
+                                'sales_target_currency',
+                                value === NONE ? '' : value,
+                            )
+                        }
+                    >
+                        <SelectTrigger
+                            {...fieldAria(
+                                'employee-sales_target_currency',
+                                errors.sales_target_currency,
+                            )}
+                            className="w-full"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NONE}>Not specified</SelectItem>
+                            {salesCurrencies.map((currency) => (
+                                <SelectItem key={currency} value={currency}>
+                                    {currency}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </Field>
+                <Field
+                    id="employee-sales_target_note"
+                    label="Note"
+                    error={errors.sales_target_note}
+                    className="grid content-start gap-2 sm:col-span-2"
+                >
+                    <Input
+                        {...text('sales_target_note')}
+                        maxLength={255}
+                        autoComplete="off"
+                    />
+                </Field>
+            </fieldset>
         </Grid>
     );
 
     const contact = (
         <Grid>
+            <Field
+                id="employee-personal_email"
+                label="Personal email (contact only)"
+                error={errors.personal_email}
+                hint="For reaching the person outside work. It is not the login."
+                className="grid content-start gap-2 sm:col-span-2"
+            >
+                <Input
+                    {...fieldAria(
+                        'employee-personal_email',
+                        errors.personal_email,
+                        true,
+                    )}
+                    type="email"
+                    value={data.personal_email}
+                    onChange={(e) => set('personal_email', e.target.value)}
+                    maxLength={255}
+                    autoComplete="off"
+                />
+            </Field>
             <Field
                 id="employee-address"
                 label="Address"
@@ -868,14 +1051,29 @@ function EmployeeFormPage({
             </Field>
             <Field
                 id="employee-account_number"
-                label="Account number / IBAN"
+                label="Account number"
                 error={errors.account_number}
-                className="grid content-start gap-2 sm:col-span-2"
             >
                 <Input
                     {...text('account_number')}
                     maxLength={50}
                     autoComplete="off"
+                />
+            </Field>
+            <Field
+                id="employee-iban"
+                label="IBAN"
+                error={errors.iban}
+                hint="Spaces are removed and letters made capital. Example: PK36MEZN0000001234567890"
+                className="grid content-start gap-2 sm:col-span-2"
+            >
+                <Input
+                    {...fieldAria('employee-iban', errors.iban, true)}
+                    value={data.iban}
+                    onChange={(e) => set('iban', cleanIban(e.target.value))}
+                    maxLength={34}
+                    autoComplete="off"
+                    spellCheck={false}
                 />
             </Field>
         </Grid>

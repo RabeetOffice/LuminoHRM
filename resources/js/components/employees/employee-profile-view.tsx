@@ -59,6 +59,13 @@ export type EmployeeEmployment = {
     status: string;
     last_working_day: string | null;
     reports: Person[];
+    /** What the role does (from the designation); null when nobody wrote it. */
+    job_description?: string | null;
+    /** Only for Admin and HR (employees.manage): next increment month ("2026-03") and the monthly sales target. */
+    next_increment_month?: string | null;
+    sales_target?: number | null;
+    sales_target_currency?: string | null;
+    sales_target_note?: string | null;
     /** Only for Admin and HR. */
     device_user_id?: string | null;
     role?: string | null;
@@ -85,9 +92,15 @@ export type EmployeeProfile = {
         phone: string | null;
         gender: string | null;
     };
-    identity?: { cnic: string | null; dob: string | null };
+    identity?: {
+        cnic: string | null;
+        dob: string | null;
+        father_name: string | null;
+        marital_status: string | null;
+    };
     employment?: EmployeeEmployment;
     contact?: {
+        personal_email: string | null;
         address: string | null;
         emergency_name: string | null;
         emergency_phone: string | null;
@@ -96,6 +109,7 @@ export type EmployeeProfile = {
         bank_name: string | null;
         account_title: string | null;
         account_number: string | null;
+        iban: string | null;
     };
     documents?: { items: EmployeeDocumentItem[] };
     /** Only for viewers allowed to see this person's attendance (the person, view-all, view-team for a report). */
@@ -395,6 +409,36 @@ function SalaryPanel({
     );
 }
 
+/** "15,000 GBP / month - note"; null when no target is set. The amount alone when no currency was chosen. */
+function salesTargetText(employment: EmployeeEmployment): string | null {
+    const amount = employment.sales_target;
+
+    if (amount === null || amount === undefined) {
+        return null;
+    }
+
+    const money = [amount.toLocaleString('en-GB'), employment.sales_target_currency]
+        .filter(Boolean)
+        .join(' ');
+    const note = employment.sales_target_note;
+
+    return `${money} / month${note ? ` (${note})` : ''}`;
+}
+
+/** "2026-03" as "March 2026"; anything else as it came. */
+function monthText(value: string | null | undefined): string | null {
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value ?? '');
+
+    if (!match) {
+        return value ?? null;
+    }
+
+    return new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleString(
+        'en-GB',
+        { month: 'long', year: 'numeric' },
+    );
+}
+
 function Card({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="rounded-xl border bg-card p-4 shadow-xs sm:p-6">
@@ -480,6 +524,14 @@ export function EmployeeProfileView({
                                   label: 'Date of birth',
                                   value: date(identity.dob),
                               },
+                              {
+                                  label: "Father's name",
+                                  value: identity.father_name,
+                              },
+                              {
+                                  label: 'Marital status',
+                                  value: wordFor(identity.marital_status),
+                              },
                           ]
                         : []),
                 ]}
@@ -516,6 +568,25 @@ export function EmployeeProfileView({
                             label: 'Probation end date',
                             value: date(employment.probation_end_date),
                         },
+                        ...('next_increment_month' in employment
+                            ? [
+                                  {
+                                      label: 'Next increment',
+                                      value: monthText(
+                                          employment.next_increment_month,
+                                      ),
+                                  },
+                              ]
+                            : []),
+                        ...('sales_target' in employment
+                            ? [
+                                  {
+                                      label: 'Sales target',
+                                      value: salesTargetText(employment),
+                                      wide: true,
+                                  },
+                              ]
+                            : []),
                         {
                             label: 'Employment type',
                             value: wordFor(employment.employment_type),
@@ -572,6 +643,16 @@ export function EmployeeProfileView({
                             : []),
                     ]}
                 />
+                {employment.job_description && (
+                    <div>
+                        <h3 className="mb-3 text-sm font-semibold">
+                            Job description
+                        </h3>
+                        <p className="rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                            {employment.job_description}
+                        </p>
+                    </div>
+                )}
                 <div>
                     <h3 className="mb-3 text-sm font-semibold">
                         Direct reports
@@ -612,6 +693,11 @@ export function EmployeeProfileView({
         contact: contact && (
             <FieldList
                 items={[
+                    {
+                        label: 'Personal email',
+                        value: contact.personal_email,
+                        wide: true,
+                    },
                     { label: 'Address', value: contact.address, wide: true },
                     {
                         label: 'Emergency contact name',
@@ -629,11 +715,8 @@ export function EmployeeProfileView({
                 items={[
                     { label: 'Bank name', value: banking.bank_name },
                     { label: 'Account title', value: banking.account_title },
-                    {
-                        label: 'Account number / IBAN',
-                        value: banking.account_number,
-                        wide: true,
-                    },
+                    { label: 'Account number', value: banking.account_number },
+                    { label: 'IBAN', value: banking.iban, wide: true },
                 ]}
             />
         ),

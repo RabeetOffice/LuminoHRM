@@ -342,6 +342,8 @@ class EmployeeController extends Controller
             'designations' => Designation::query()->orderBy('name')->orderBy('id')->get(['id', 'name', 'department_id'])->all(),
             'shifts' => $this->shiftOptions(),
             'genders' => config('hrm.employees.genders'),
+            'maritalStatuses' => config('hrm.employees.marital_statuses'),
+            'salesCurrencies' => config('hrm.employees.sales_currencies'),
             'employmentTypes' => config('hrm.employees.employment_types'),
             // On create only Active or Probation; on edit the "Change status" dialog offers all five.
             'statusOptions' => $employee === null ? ['active', 'probation'] : config('hrm.employees.statuses'),
@@ -376,9 +378,12 @@ class EmployeeController extends Controller
             'name' => $employee->full_name,
             'photo_url' => EmployeeFiles::photoUrl($employee),
             'email' => $employee->email,
+            'personal_email' => $employee->personal_email,
+            'father_name' => $employee->father_name,
             'phone' => $employee->phone,
             'dob' => $employee->dob?->format('Y-m-d'),
             'gender' => $employee->gender,
+            'marital_status' => $employee->marital_status,
             'cnic' => $employee->cnic,
             'department_id' => $employee->department_id,
             'designation_id' => $employee->designation_id,
@@ -386,6 +391,10 @@ class EmployeeController extends Controller
             'second_manager_id' => $employee->second_manager_id,
             'joining_date' => $employee->joining_date->format('Y-m-d'),
             'probation_end_date' => $employee->probation_end_date?->format('Y-m-d'),
+            'next_increment_month' => $employee->next_increment_month,
+            'sales_target' => $employee->sales_target,
+            'sales_target_currency' => $employee->sales_target_currency,
+            'sales_target_note' => $employee->sales_target_note,
             'employment_type' => $employee->employment_type,
             'status' => $employee->status,
             'last_working_day' => $employee->last_working_day?->format('Y-m-d'),
@@ -402,6 +411,7 @@ class EmployeeController extends Controller
             'bank_name' => $employee->bankAccount?->bank_name,
             'account_title' => $employee->bankAccount?->account_title,
             'account_number' => $employee->bankAccount?->account_number,
+            'iban' => $employee->bankAccount?->iban,
         ];
     }
 

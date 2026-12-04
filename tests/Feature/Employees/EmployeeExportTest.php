@@ -21,6 +21,7 @@ const EXP_HEADERS = [
     'First Name*', 'Last Name*', 'Work Email*', 'Phone', 'Date of Birth', 'Gender', 'CNIC', 'Department*', 'Designation*',
     'Manager Email', 'Second Manager Email', 'Joining Date*', 'Employment Type*', 'Status*', 'Machine User ID', 'Employee Code', 'Address',
     'Emergency Contact Name', 'Emergency Contact Phone', 'Bank Name', 'Account Title', 'Account Number',
+    'Personal Email', "Father's Name", 'Marital Status', 'Next Increment Month', 'Sales Target', 'Sales Target Currency', 'Sales Target Note', 'IBAN',
 ];
 
 beforeEach(function () {
@@ -163,11 +164,12 @@ it('writes the template columns in the template order, and nothing else', functi
     $response = $this->actingAs($admin)->get('/employees/export')->assertOk();
     $sheet = expSheet($response);
 
-    expect($sheet->rangeToArray('A1:W1')[0])->toBe([...EXP_HEADERS, null]);
+    expect($sheet->rangeToArray('A1:AE1')[0])->toBe([...EXP_HEADERS, null]);
     expect(expRows($response)[1])->toBe([
         'Ayesha', 'Khan', 'ayesha@corp.test', '0300-1234567', '1990-05-17', 'Female', '42201-1234567-1', 'Engineering', 'Lead',
         'boss@corp.test', null, '2024-03-01', 'Part Time', 'Probation', '0042', 'LD-0042', '12 Garden Road',
         'Sara', '0300-7654321', 'Meezan', 'Ayesha Khan', '0012345678',
+        null, null, null, null, null, null, null, null,
     ]);
 
     // Numbers that must stay text are text cells.
@@ -254,7 +256,7 @@ it('writes one audit entry with the count and filters and no row data', function
     expect($entry->causer_id)->toBe($admin->id);
     expect($entry->properties['rows'])->toBe(1);
     expect($entry->properties['filters'])->toBe(['search' => 'ada', 'department_id' => null, 'designation_id' => null, 'status' => 'active']);
-    expect($entry->properties['columns'])->toBe(22);
+    expect($entry->properties['columns'])->toBe(30);
     $json = json_encode($entry->properties);
     expect($json)->not->toContain('Lovelace')->not->toContain('ada@corp.test')->not->toContain('42201');
 });
@@ -266,9 +268,11 @@ it('re-imports its own export into an empty database as the same people', functi
     $admin = userWithRole('admin');
     $org = expOrg();
     $boss = expPerson($org, ['first_name' => 'Bea', 'last_name' => 'Boss', 'email' => 'bea@corp.test', 'employee_code' => 'LD-0010', 'cnic' => '4220100000011', 'device_user_id' => '0010', 'dob' => '1980-01-02', 'gender' => 'female', 'phone' => '+923001234567']);
-    $one = expPerson($org, ['first_name' => '=Eve', 'last_name' => 'Ng', 'email' => 'eve@corp.test', 'employee_code' => 'LD-0011', 'manager_id' => $boss->id, 'status' => 'resigned', 'employment_type' => 'contract', 'cnic' => null, 'device_user_id' => null, 'department_id' => $org['sales']->id, 'designation_id' => $org['rep']->id]);
+    $one = expPerson($org, ['first_name' => '=Eve', 'last_name' => 'Ng', 'email' => 'eve@corp.test', 'employee_code' => 'LD-0011', 'manager_id' => $boss->id, 'status' => 'resigned', 'employment_type' => 'contract', 'cnic' => null, 'device_user_id' => null, 'department_id' => $org['sales']->id, 'designation_id' => $org['rep']->id,
+        'personal_email' => 'eve.home@mail.test', 'father_name' => 'Ng Senior', 'marital_status' => 'single', 'next_increment_month' => '2026-07',
+        'sales_target' => 12000, 'sales_target_currency' => 'AUD', 'sales_target_note' => 'New accounts']);
     EmployeeContact::create(['employee_id' => $one->id, 'address' => '-1 Minus Street', 'emergency_name' => 'Kin', 'emergency_phone' => '+92 300 1111111']);
-    EmployeeBankAccount::create(['employee_id' => $one->id, 'bank_name' => 'HBL', 'account_title' => 'Eve Ng', 'account_number' => '000123']);
+    EmployeeBankAccount::create(['employee_id' => $one->id, 'bank_name' => 'HBL', 'account_title' => 'Eve Ng', 'account_number' => '000123', 'iban' => 'PK36MEZN0000001234567890']);
 
     $before = Employee::with(['contact', 'bankAccount', 'manager', 'secondManager', 'department', 'designation'])->orderBy('email')->get()
         ->map(fn (Employee $e) => expSnapshot($e))->all();
@@ -309,6 +313,8 @@ function expSnapshot(Employee $e): array
         $e->employment_type, $e->status, $e->device_user_id, $e->employee_code,
         $e->contact?->address, $e->contact?->emergency_name, $e->contact?->emergency_phone,
         $e->bankAccount?->bank_name, $e->bankAccount?->account_title, $e->bankAccount?->account_number,
+        $e->personal_email, $e->father_name, $e->marital_status, $e->next_increment_month, $e->sales_target, $e->sales_target_currency,
+        $e->sales_target_note, $e->bankAccount?->iban,
     ];
 }
 

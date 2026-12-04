@@ -18,6 +18,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $bank_name
  * @property string|null $account_title
  * @property string|null $account_number
+ * @property string|null $iban
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -26,14 +27,14 @@ class EmployeeBankAccount extends Model
     /** @use HasFactory<EmployeeBankAccountFactory> */
     use HasFactory, LogsActivity;
 
-    protected $fillable = ['employee_id', 'bank_name', 'account_title', 'account_number'];
+    protected $fillable = ['employee_id', 'bank_name', 'account_title', 'account_number', 'iban'];
 
-    /** `account_number` is listed so a change is noticed; config('hrm.audit.masked_attributes') keeps its value out of the log. */
+    /** `account_number` and `iban` are listed so a change is noticed; config('hrm.audit.masked_attributes') keeps their values out of the log. */
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
             ->useLogName('employees')
-            ->logOnly(['bank_name', 'account_title', 'account_number'])
+            ->logOnly(['bank_name', 'account_title', 'account_number', 'iban'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $event) => "Employee bank account {$event}");

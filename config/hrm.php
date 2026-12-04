@@ -106,7 +106,7 @@ return [
         'secret_settings' => ['email.password'],
         'file_settings' => ['branding.logo', 'branding.logo_dark'],
         // Model attributes (any area) whose value is never recorded: when set, only "[changed]" is stored, old and new.
-        'masked_attributes' => ['cnic', 'dob', 'account_number'],
+        'masked_attributes' => ['cnic', 'dob', 'account_number', 'iban'],
     ],
 
     // Allowed values for the Employees module (validated on save and import; stored as plain strings).
@@ -114,6 +114,9 @@ return [
         'statuses' => ['active', 'probation', 'inactive', 'resigned', 'terminated'],
         'employment_types' => ['full_time', 'part_time', 'contract', 'intern'],
         'genders' => ['male', 'female', 'other'],
+        'marital_statuses' => ['single', 'married', 'other'],
+        // The currencies a monthly sales target may be set in (ISO 4217).
+        'sales_currencies' => ['GBP', 'EUR', 'AUD', 'USD', 'PKR'],
         'document_types' => ['cnic', 'contract', 'offer_letter', 'certificate', 'other'],
     ],
 

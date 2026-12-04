@@ -26,9 +26,12 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $last_name
  * @property string|null $photo_path
  * @property string $email
+ * @property string|null $personal_email contact only: the login stays `email`
+ * @property string|null $father_name
  * @property string|null $phone
  * @property Carbon|null $dob
  * @property string|null $gender
+ * @property string|null $marital_status single | married | other
  * @property string|null $cnic
  * @property int $department_id
  * @property int $designation_id
@@ -39,6 +42,10 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property bool $portal_punch may clock in / out from the portal (PortalPunchController): for people who cannot use the machine
  * @property Carbon $joining_date
  * @property Carbon|null $probation_end_date
+ * @property string|null $next_increment_month "Y-m"
+ * @property int|null $sales_target whole amount per month, in `sales_target_currency`
+ * @property string|null $sales_target_currency GBP | EUR | AUD | USD | PKR
+ * @property string|null $sales_target_note
  * @property string $employment_type
  * @property string $status
  * @property Carbon|null $last_working_day
@@ -55,6 +62,8 @@ class Employee extends Model
         'employee_code', 'device_user_id', 'first_name', 'last_name', 'photo_path', 'email', 'phone', 'dob', 'gender',
         'cnic', 'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date',
         'employment_type', 'status', 'last_working_day', 'shift_id', 'attendance_exempt', 'portal_punch',
+        'personal_email', 'father_name', 'marital_status', 'next_increment_month', 'sales_target', 'sales_target_currency',
+        'sales_target_note',
     ];
 
     protected $attributes = ['attendance_exempt' => false, 'portal_punch' => false];
@@ -72,6 +81,8 @@ class Employee extends Model
                 'employee_code', 'device_user_id', 'first_name', 'last_name', 'email', 'phone', 'dob', 'gender', 'cnic',
                 'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date',
                 'employment_type', 'status', 'last_working_day', 'shift_id', 'attendance_exempt', 'portal_punch',
+                'personal_email', 'father_name', 'marital_status', 'next_increment_month', 'sales_target', 'sales_target_currency',
+                'sales_target_note',
             ])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
@@ -94,6 +105,7 @@ class Employee extends Model
             'last_working_day' => 'date:Y-m-d',
             'attendance_exempt' => 'boolean',
             'portal_punch' => 'boolean',
+            'sales_target' => 'integer',
         ];
     }
 

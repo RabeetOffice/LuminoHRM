@@ -40,14 +40,15 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  *   id, code, name, photo_url            always (a viewer who can open the record may see who it is)
  *   basic      first_name, last_name, email, phone, gender
- *   identity   cnic (formatted 12345-1234567-1), dob         -> shown inside the Basic Info tab
+ *   identity   cnic (formatted 12345-1234567-1), dob, father_name, marital_status -> shown inside the Basic Info tab
  *   employment department, designation, manager {id|null, name}|null, joining_date, probation_end_date,
  *              employment_type, status, last_working_day, reports [{id, name, code, designation}],
  *              shift (the shift's name; the default shift's name when the employee has none) and shift_is_default,
- *              and for view-all viewers device_user_id, for employees.manage viewers role, login, attendance_exempt and
- *              portal_punch
- *   contact    address, emergency_name, emergency_phone
- *   banking    bank_name, account_title, account_number
+ *              and the designation's job_description, and for view-all viewers device_user_id, for employees.manage
+ *              viewers role, login, attendance_exempt, portal_punch, next_increment_month and the sales target
+ *              (sales_target, sales_target_currency, sales_target_note: HR-only, never for a Manager on a report)
+ *   contact    personal_email, address, emergency_name, emergency_phone
+ *   banking    bank_name, account_title, account_number, iban
  *   documents  items [{id, type, title, original_name, size_bytes, uploaded_at, expiry_date, download_url}]
  *   attendance the current month's summary {month, label, own, code, totals} (MonthGrid totals: pending never counted)
  *              for viewers allowed to see this person's attendance: the person themself, attendance.view-all, or
@@ -184,6 +185,8 @@ class EmployeeProfileResource extends JsonResource
             $data['identity'] = [
                 'cnic' => self::formatCnic($employee->cnic),
                 'dob' => $employee->dob?->format('Y-m-d'),
+                'father_name' => $employee->father_name,
+                'marital_status' => $employee->marital_status,
             ];
         }
 
@@ -195,6 +198,7 @@ class EmployeeProfileResource extends JsonResource
             $contact = $employee->contact()->first();
 
             $data['contact'] = [
+                'personal_email' => $employee->personal_email,
                 'address' => $contact?->address,
                 'emergency_name' => $contact?->emergency_name,
                 'emergency_phone' => $contact?->emergency_phone,
@@ -208,6 +212,7 @@ class EmployeeProfileResource extends JsonResource
                 'bank_name' => $bank?->bank_name,
                 'account_title' => $bank?->account_title,
                 'account_number' => $bank?->account_number,
+                'iban' => $bank?->iban,
             ];
         }
 
@@ -313,7 +318,7 @@ class EmployeeProfileResource extends JsonResource
     private function employment(): array
     {
         $employee = $this->resource;
-        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name', 'manager:id,first_name,last_name,manager_id', 'secondManager:id,first_name,last_name']);
+        $employee->loadMissing(['department:id,name,parent_id', 'department.parent:id,name', 'designation:id,name,job_description', 'manager:id,first_name,last_name,manager_id', 'secondManager:id,first_name,last_name']);
 
         $manager = $employee->manager;
         $second = $employee->secondManager;
@@ -321,6 +326,8 @@ class EmployeeProfileResource extends JsonResource
         $data = [
             'department' => $employee->department->label(),
             'designation' => $employee->designation->name,
+            // What the role does (Organization > Designations); null when nobody wrote it.
+            'job_description' => $employee->designation->job_description,
             // The id only when the viewer may open that person; otherwise a name with nothing to follow.
             'manager' => $manager === null ? null : [
                 'id' => $this->access->canView($manager) ? $manager->id : null,
@@ -362,6 +369,11 @@ class EmployeeProfileResource extends JsonResource
             };
             $data['attendance_exempt'] = (bool) $employee->attendance_exempt;
             $data['portal_punch'] = (bool) $employee->portal_punch;
+            // Pay-related and HR-only, like the salary tab: a Manager looking at a report does not get them.
+            $data['next_increment_month'] = $employee->next_increment_month;
+            $data['sales_target'] = $employee->sales_target;
+            $data['sales_target_currency'] = $employee->sales_target_currency;
+            $data['sales_target_note'] = $employee->sales_target_note;
         }
 
         return $data;

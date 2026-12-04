@@ -39,6 +39,14 @@ final class EmployeeHelpSheet implements FromArray, WithCustomValueBinder, WithE
         'bank_name' => 'Text, up to 100 characters.',
         'account_title' => 'Text, up to 100 characters.',
         'account_number' => 'Text, up to 50 characters.',
+        'personal_email' => 'Email address for contact only (not the login), up to 255 characters. Need not be unique.',
+        'father_name' => 'Text, up to 100 characters.',
+        'marital_status' => 'One of the allowed values (any letter case).',
+        'next_increment_month' => 'The month the next increment is due, as YYYY-MM (for example 2026-07). Format the column as Text.',
+        'sales_target' => 'Whole amount per month, 0 to 100,000,000, no currency sign or commas. For people who sell.',
+        'sales_target_currency' => 'GBP, EUR, AUD, USD or PKR. Leave blank when there is no target.',
+        'sales_target_note' => 'Text, up to 255 characters.',
+        'iban' => 'Up to 34 characters: two letters, two digits, then letters or digits (spaces are removed, capitals are applied).',
     ];
 
     public function title(): string

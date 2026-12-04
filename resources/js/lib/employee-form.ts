@@ -22,6 +22,8 @@ const FIELD_TAB: Record<string, FormTabKey> = {
     phone: 'basic',
     dob: 'basic',
     gender: 'basic',
+    father_name: 'basic',
+    marital_status: 'basic',
     cnic: 'basic',
     photo: 'basic',
     department_id: 'employment',
@@ -30,6 +32,10 @@ const FIELD_TAB: Record<string, FormTabKey> = {
     second_manager_id: 'employment',
     joining_date: 'employment',
     probation_end_date: 'employment',
+    next_increment_month: 'employment',
+    sales_target: 'employment',
+    sales_target_currency: 'employment',
+    sales_target_note: 'employment',
     employment_type: 'employment',
     status: 'employment',
     device_user_id: 'employment',
@@ -37,12 +43,14 @@ const FIELD_TAB: Record<string, FormTabKey> = {
     attendance_exempt: 'employment',
     portal_punch: 'employment',
     role: 'employment',
+    personal_email: 'contact',
     address: 'contact',
     emergency_name: 'contact',
     emergency_phone: 'contact',
     bank_name: 'banking',
     account_title: 'banking',
     account_number: 'banking',
+    iban: 'banking',
 };
 
 export function tabForField(field: string): FormTabKey | null {
@@ -82,6 +90,16 @@ export function formatCnic(value: string): string {
     ].filter((part) => part !== '');
 
     return parts.join('-');
+}
+
+/** An IBAN as typed: capitals, no spaces (the server does the same). */
+export function cleanIban(value: string): string {
+    return value.replace(/\s+/g, '').toUpperCase().slice(0, 34);
+}
+
+/** A sales target as typed: digits only (a whole amount per month). */
+export function cleanWholeNumber(value: string): string {
+    return value.replace(/\D/g, '').slice(0, 9);
 }
 
 /** The designations of one department (none until a department is chosen). */

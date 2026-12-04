@@ -234,6 +234,23 @@ export default function Organization({
             cell: (row) => row.department_name,
         },
         {
+            key: 'job_description',
+            header: 'Job description',
+            // A short preview; the full text is in the tooltip and in the edit dialog.
+            className: 'hidden max-w-sm text-muted-foreground md:table-cell',
+            cell: (row) =>
+                row.job_description ? (
+                    <span
+                        className="line-clamp-2 whitespace-pre-line"
+                        title={row.job_description}
+                    >
+                        {row.job_description}
+                    </span>
+                ) : (
+                    <span aria-label="No job description">-</span>
+                ),
+        },
+        {
             key: 'created',
             header: 'Created',
             // Hidden on phones so the row actions stay on screen.

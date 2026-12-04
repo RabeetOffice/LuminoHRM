@@ -8,6 +8,7 @@ use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 /** Sheet 1 of EmployeeTemplateExport: the header row and the example row. */
 final class EmployeeTemplateSheet implements FromArray, WithCustomValueBinder, WithEvents, WithTitle
@@ -37,6 +38,14 @@ final class EmployeeTemplateSheet implements FromArray, WithCustomValueBinder, W
         'bank_name' => 'Meezan Bank',
         'account_title' => 'Ayesha Khan',
         'account_number' => 'PK36MEZN0000001234567890',
+        'personal_email' => 'ayesha.personal@example.com',
+        'father_name' => 'Imran Khan',
+        'marital_status' => 'Married',
+        'next_increment_month' => '2026-07',
+        'sales_target' => '15000',
+        'sales_target_currency' => 'GBP',
+        'sales_target_note' => 'Per month, new accounts only',
+        'iban' => 'PK36MEZN0000001234567890',
     ];
 
     public function title(): string
@@ -59,7 +68,7 @@ final class EmployeeTemplateSheet implements FromArray, WithCustomValueBinder, W
                 $sheet = $event->sheet->getDelegate();
                 self::styleSheet($sheet, count(EmployeeSheet::COLUMNS));
 
-                $example = $sheet->getStyle('A2:U2');
+                $example = $sheet->getStyle('A2:'.Coordinate::stringFromColumnIndex(count(EmployeeSheet::COLUMNS)).'2');
                 $example->getFont()->setItalic(true)->getColor()->setRGB('808080');
             },
         ];

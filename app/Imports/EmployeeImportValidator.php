@@ -163,7 +163,7 @@ final class EmployeeImportValidator
 
         $data = ['role' => EmployeeRoles::DEFAULT];
 
-        foreach (['first_name', 'last_name', 'email', 'phone', 'cnic', 'device_user_id', 'address', 'emergency_name', 'emergency_phone', 'bank_name', 'account_title', 'account_number'] as $key) {
+        foreach (['first_name', 'last_name', 'email', 'phone', 'cnic', 'device_user_id', 'address', 'emergency_name', 'emergency_phone', 'bank_name', 'account_title', 'account_number', 'personal_email', 'father_name', 'next_increment_month', 'sales_target', 'sales_target_currency', 'sales_target_note', 'iban'] as $key) {
             if (in_array($key, self::DIGIT_TEXT, true) && (is_int($cells[$key] ?? null) || is_float($cells[$key] ?? null))) {
                 [$data[$key], $error] = self::numberAsText($key, $cells[$key]);
 

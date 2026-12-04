@@ -14,6 +14,7 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $job_description what the role does (plain text, shown on the organization page and the profile)
  * @property int $department_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -23,13 +24,13 @@ class Designation extends Model
     /** @use HasFactory<DesignationFactory> */
     use HasFactory, LogsActivity;
 
-    protected $fillable = ['name', 'department_id'];
+    protected $fillable = ['name', 'department_id', 'job_description'];
 
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
             ->useLogName('organization')
-            ->logOnly(['name', 'department_id'])
+            ->logOnly(['name', 'department_id', 'job_description'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $event) => "Designation {$event}");

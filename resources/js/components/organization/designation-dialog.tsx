@@ -21,12 +21,15 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 
 export type DesignationRow = {
     id: number;
     name: string;
     department_id: number;
     department_name: string;
+    /** What the role does; null when nobody wrote it. */
+    job_description: string | null;
     created_at: string | null;
 };
 
@@ -50,6 +53,7 @@ export function DesignationDialog({
 }: Props) {
     const form = useForm({
         name: designation?.name ?? '',
+        job_description: designation?.job_description ?? '',
         department_id:
             designation?.department_id ??
             defaultDepartmentId ??
@@ -147,6 +151,35 @@ export function DesignationDialog({
                             id="designation-name-error"
                             role="alert"
                             message={form.errors.name}
+                        />
+                    </div>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="designation-job-description">
+                            Job description (optional)
+                        </Label>
+                        <Textarea
+                            id="designation-job-description"
+                            value={form.data.job_description}
+                            onChange={(e) =>
+                                form.setData('job_description', e.target.value)
+                            }
+                            rows={6}
+                            maxLength={5000}
+                            placeholder="What this role does, in a few lines. It shows on the profile of everyone with this designation."
+                            aria-invalid={
+                                form.errors.job_description ? true : undefined
+                            }
+                            aria-describedby={
+                                form.errors.job_description
+                                    ? 'designation-job-description-error'
+                                    : undefined
+                            }
+                        />
+                        <InputError
+                            id="designation-job-description-error"
+                            role="alert"
+                            message={form.errors.job_description}
                         />
                     </div>
 

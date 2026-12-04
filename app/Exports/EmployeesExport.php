@@ -82,6 +82,14 @@ final class EmployeesExport implements FromQuery, WithCustomValueBinder, WithEve
             'bank_name' => $row->bankAccount?->bank_name,
             'account_title' => $row->bankAccount?->account_title,
             'account_number' => $row->bankAccount?->account_number,
+            'personal_email' => $row->personal_email,
+            'father_name' => $row->father_name,
+            'marital_status' => EmployeeSheet::enumLabel($row->marital_status),
+            'next_increment_month' => $row->next_increment_month,
+            'sales_target' => $row->sales_target,
+            'sales_target_currency' => $row->sales_target_currency,
+            'sales_target_note' => $row->sales_target_note,
+            'iban' => $row->bankAccount?->iban,
         ];
 
         return array_map(fn (string $key) => (string) $values[$key], array_values(EmployeeSheet::COLUMNS));

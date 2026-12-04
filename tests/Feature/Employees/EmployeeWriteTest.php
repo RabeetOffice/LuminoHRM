@@ -1126,3 +1126,102 @@ it('refuses a code in another format with the LUM-045 hint', function (string $c
     $this->actingAs(userWithRole('admin'))->post('/employees', ewPayload(['employee_code' => $code]))
         ->assertSessionHasErrors(['employee_code' => 'The code must look like LUM-045.']);
 })->with(['LUM-45', 'LD-01', 'lum045', 'EMP-001']);
+
+// ---------------------------------------------------------------- staff sheet fields (1.8.0)
+
+it('saves the staff sheet fields on create and normalises the personal email and the IBAN', function () {
+    $this->actingAs(userWithRole('hr'))->post('/employees', ewPayload([
+        'personal_email' => '  Ayesha.Home@Mail.TEST ',
+        'father_name' => "  Imran   Khan \u{20}",
+        'marital_status' => 'married',
+        'next_increment_month' => '2026-07',
+        'sales_target' => '15000',
+        'sales_target_currency' => 'gbp',
+        'sales_target_note' => 'New accounts only',
+        'iban' => ' pk36 mezn 0000 0012 3456 7890 ',
+    ]))->assertSessionHasNoErrors();
+
+    $employee = Employee::where('email', 'ayesha.khan@corp.test')->firstOrFail();
+
+    expect($employee->personal_email)->toBe('ayesha.home@mail.test')
+        ->and($employee->father_name)->toBe('Imran Khan')
+        ->and($employee->marital_status)->toBe('married')
+        ->and($employee->next_increment_month)->toBe('2026-07')
+        ->and($employee->sales_target)->toBe(15000)
+        ->and($employee->sales_target_currency)->toBe('GBP')
+        ->and($employee->sales_target_note)->toBe('New accounts only')
+        ->and($employee->bankAccount->iban)->toBe('PK36MEZN0000001234567890')
+        // The login is still the work email.
+        ->and($employee->user->email)->toBe('ayesha.khan@corp.test');
+});
+
+it('allows the same personal email on two employees (it is contact only)', function () {
+    $hr = userWithRole('hr');
+
+    $this->actingAs($hr)->post('/employees', ewPayload(['personal_email' => 'family@mail.test']))->assertSessionHasNoErrors();
+    $this->actingAs($hr)->post('/employees', ewPayload(['email' => 'second@corp.test', 'cnic' => '42201-1234567-2', 'device_user_id' => '78', 'personal_email' => 'family@mail.test']))->assertSessionHasNoErrors();
+
+    expect(Employee::where('personal_email', 'family@mail.test')->count())->toBe(2);
+});
+
+it('updates the staff sheet fields and clears them with empty values', function () {
+    $hr = userWithRole('hr');
+    [$employee] = ewExisting('employee');
+
+    $this->actingAs($hr)->put("/employees/{$employee->id}", ewEditPayload($employee, [
+        'marital_status' => 'single', 'sales_target' => 0, 'sales_target_currency' => 'PKR', 'iban' => 'GB82WEST12345698765432',
+    ]))->assertSessionHasNoErrors();
+
+    $employee->refresh();
+    expect($employee->marital_status)->toBe('single')
+        ->and($employee->sales_target)->toBe(0)
+        ->and($employee->sales_target_currency)->toBe('PKR')
+        ->and($employee->bankAccount->iban)->toBe('GB82WEST12345698765432');
+
+    $this->actingAs($hr)->put("/employees/{$employee->id}", ewEditPayload($employee, [
+        'marital_status' => '', 'sales_target' => '', 'sales_target_currency' => '', 'iban' => '',
+    ]))->assertSessionHasNoErrors();
+
+    $employee->refresh();
+    expect($employee->marital_status)->toBeNull()
+        ->and($employee->sales_target)->toBeNull()
+        ->and($employee->sales_target_currency)->toBeNull()
+        ->and($employee->bankAccount->iban)->toBeNull();
+});
+
+it('rejects bad staff sheet values', function (array $override, string $field) {
+    $this->actingAs(userWithRole('hr'))->post('/employees', ewPayload($override))->assertSessionHasErrors($field);
+
+    expect(Employee::where('email', 'ayesha.khan@corp.test')->exists())->toBeFalse();
+})->with([
+    'personal email' => [['personal_email' => 'not-an-email'], 'personal_email'],
+    'father name too long' => [['father_name' => str_repeat('a', 101)], 'father_name'],
+    'marital status' => [['marital_status' => 'divorced'], 'marital_status'],
+    'increment month format' => [['next_increment_month' => '07/2026'], 'next_increment_month'],
+    'increment month as a date' => [['next_increment_month' => '2026-07-01'], 'next_increment_month'],
+    'negative target' => [['sales_target' => -1], 'sales_target'],
+    'fractional target' => [['sales_target' => '10.5'], 'sales_target'],
+    'huge target' => [['sales_target' => 100000001], 'sales_target'],
+    'currency' => [['sales_target_currency' => 'JPY'], 'sales_target_currency'],
+    'note too long' => [['sales_target_note' => str_repeat('n', 256)], 'sales_target_note'],
+    'iban without check digits' => [['iban' => 'PKXXMEZN0000001234567890'], 'iban'],
+    'iban too short' => [['iban' => 'PK36MEZN12'], 'iban'],
+    'iban too long' => [['iban' => 'PK36'.str_repeat('A', 31)], 'iban'],
+    'iban with symbols' => [['iban' => 'PK36-MEZN-0000-0012-3456-7890'], 'iban'],
+]);
+
+it('logs the staff sheet changes, with the IBAN masked', function () {
+    $hr = userWithRole('hr');
+    [$employee] = ewExisting('employee');
+
+    $this->actingAs($hr)->put("/employees/{$employee->id}", ewEditPayload($employee, [
+        'father_name' => 'Imran Khan', 'sales_target' => 9000, 'iban' => 'GB82WEST12345698765432',
+    ]))->assertSessionHasNoErrors();
+
+    $entry = Activity::where('description', 'Employee updated')->latest('id')->firstOrFail();
+
+    expect($entry->properties['attributes']['father_name'])->toBe('Imran Khan')
+        ->and($entry->properties['attributes']['sales_target'])->toBe(9000)
+        ->and($entry->properties['attributes']['iban'])->toBe('[changed]')
+        ->and(json_encode($entry->properties))->not->toContain('GB82WEST');
+});

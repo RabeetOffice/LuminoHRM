@@ -37,13 +37,22 @@ final class EmployeeSheet
         'Bank Name' => 'bank_name',
         'Account Title' => 'account_title',
         'Account Number' => 'account_number',
+        // Optional, added in 1.8.0 (from the staff sheet): a file made from an older template has none of these and still imports.
+        'Personal Email' => 'personal_email',
+        "Father's Name" => 'father_name',
+        'Marital Status' => 'marital_status',
+        'Next Increment Month' => 'next_increment_month',
+        'Sales Target' => 'sales_target',
+        'Sales Target Currency' => 'sales_target_currency',
+        'Sales Target Note' => 'sales_target_note',
+        'IBAN' => 'iban',
     ];
 
     /** Columns holding a date (written as YYYY-MM-DD text). */
     public const DATE_KEYS = ['dob', 'joining_date'];
 
     /** Columns whose values come from config (hrm.employees.*), with the config key. */
-    public const ENUMS = ['gender' => 'genders', 'employment_type' => 'employment_types', 'status' => 'statuses'];
+    public const ENUMS = ['gender' => 'genders', 'marital_status' => 'marital_statuses', 'employment_type' => 'employment_types', 'status' => 'statuses'];
 
     /**
      * The First Name of the template's example row. A row whose First Name is exactly this text (trimmed, same case) is

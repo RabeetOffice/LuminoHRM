@@ -17,7 +17,13 @@ class DesignationRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['name' => Names::normalise($this->input('name'))]);
+        $description = $this->input('job_description');
+
+        $this->merge([
+            'name' => Names::normalise($this->input('name')),
+            // Line breaks are kept (the page shows them as written); only the ends are trimmed, and blank means none.
+            'job_description' => is_string($description) && trim($description) !== '' ? trim($description) : null,
+        ]);
     }
 
     /** @return array<string, array<int, mixed>> */
@@ -28,6 +34,7 @@ class DesignationRequest extends FormRequest
 
         return [
             'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'job_description' => ['nullable', 'string', 'max:5000'],
             'name' => [
                 'bail', 'required', 'string', 'max:100',
                 function (string $attribute, mixed $value, Closure $fail) use ($designation): void {

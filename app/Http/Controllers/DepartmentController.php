@@ -80,6 +80,7 @@ class DepartmentController extends Controller
             'name' => $g->name,
             'department_id' => $g->department_id,
             'department_name' => $g->department->label(),
+            'job_description' => $g->job_description,
             'created_at' => $g->created_at?->toIso8601String(),
         ]);
 

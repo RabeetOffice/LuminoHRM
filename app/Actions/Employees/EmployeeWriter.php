@@ -24,13 +24,14 @@ use Illuminate\Validation\ValidationException;
  * here (disableLogging) because the caller records ONE entry for the whole save.
  *
  * The data shape every action accepts (flat keys, all optional unless the form requires them):
- *   employee: first_name, last_name, email, phone, dob, gender, cnic, department_id, designation_id, manager_id,
- *             second_manager_id,
+ *   employee: first_name, last_name, email, personal_email, father_name, phone, dob, gender, marital_status, cnic,
+ *             department_id, designation_id, manager_id, second_manager_id,
+ *             next_increment_month, sales_target, sales_target_currency, sales_target_note,
  *             joining_date, probation_end_date, employment_type, status, device_user_id, employee_code (Admin only),
  *             shift_id (null = the default shift), attendance_exempt, portal_punch
  *   login:    role
  *   contact:  address, emergency_name, emergency_phone
- *   bank:     bank_name, account_title, account_number
+ *   bank:     bank_name, account_title, account_number, iban
  */
 class EmployeeWriter
 {
@@ -39,6 +40,8 @@ class EmployeeWriter
         'employee_code', 'device_user_id', 'first_name', 'last_name', 'email', 'phone', 'dob', 'gender', 'cnic',
         'department_id', 'designation_id', 'manager_id', 'second_manager_id', 'joining_date', 'probation_end_date', 'employment_type', 'status',
         'shift_id', 'attendance_exempt', 'portal_punch',
+        'personal_email', 'father_name', 'marital_status', 'next_increment_month', 'sales_target', 'sales_target_currency',
+        'sales_target_note',
     ];
 
     public const CONTACT_FIELDS = ['address', 'emergency_name', 'emergency_phone'];
@@ -46,7 +49,7 @@ class EmployeeWriter
     /** Audit description marking a login that was created together with its employee. */
     public const CREATED_WITH_EMPLOYEE = 'Account created with employee record';
 
-    public const BANK_FIELDS = ['bank_name', 'account_title', 'account_number'];
+    public const BANK_FIELDS = ['bank_name', 'account_title', 'account_number', 'iban'];
 
     private bool $linkedExisting = false;
 
@@ -78,7 +81,7 @@ class EmployeeWriter
     }
 
     /**
-     * Only the keys present in $data, cleaned: names collapsed, email lower-cased, CNIC digits only, empty strings null.
+     * Only the keys present in $data, cleaned: names collapsed, emails lower-cased, CNIC digits only, IBAN in capitals without spaces, empty strings null.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -135,7 +138,10 @@ class EmployeeWriter
 
         $value = match ($field) {
             'first_name', 'last_name' => Names::normalise($value),
-            'email' => Str::lower(trim($value)),
+            'email', 'personal_email' => Str::lower(trim($value)),
+            'father_name' => Names::normalise($value),
+            'iban' => Str::upper((string) preg_replace('/\s+/u', '', $value)),
+            'sales_target_currency' => Str::upper(trim($value)),
             'cnic' => (string) preg_replace('/[\s-]+/', '', $value),
             default => trim($value),
         };

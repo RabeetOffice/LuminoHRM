@@ -136,7 +136,7 @@ it('shows every role only their own record with all six groups, read-only', func
     expect($props['tabs'])->toBe(in_array($role, ['admin', 'hr'], true) ? [...array_slice(MP_ALL_TABS, 0, -2), 'salary', 'assets', 'reviews', 'exit'] : MP_ALL_TABS)
         ->and(array_keys($props['employee']))->toBe(in_array($role, ['admin', 'hr'], true) ? [...array_slice(MP_ALL_KEYS, 0, -2), 'salary', 'assets', 'reviews', 'exit'] : MP_ALL_KEYS)
         ->and($props['employee']['id'])->toBe($own->id)
-        ->and($props['employee']['identity'])->toBe(['cnic' => '35202-1234567-1', 'dob' => MP_OWN_DOB])
+        ->and($props['employee']['identity'])->toBe(['cnic' => '35202-1234567-1', 'dob' => MP_OWN_DOB, 'father_name' => null, 'marital_status' => null])
         ->and($props['employee']['contact']['address'])->toBe(MP_OWN_ADDRESS)
         ->and($props['employee']['banking']['account_number'])->toBe(MP_OWN_ACCOUNT)
         ->and(array_column($props['employee']['documents']['items'], 'title'))->toBe([MP_OWN_DOC])
@@ -263,3 +263,19 @@ it('keeps Admin, HR and Manager on the normal profile page for their own record'
     $this->actingAs($user)->get("/employees/{$own->id}")->assertOk()
         ->assertInertia(fn ($p) => $p->component('employees/show'));
 })->with(['admin', 'hr', 'manager']);
+
+it('shows the own personal email, father name, marital status and job description on My Profile, but no sales target for a plain employee', function () {
+    $user = userWithRole('employee');
+    $own = mpOwn($user, [
+        'personal_email' => 'me@home.test', 'father_name' => 'Senior Person', 'marital_status' => 'single',
+        'sales_target' => 5000, 'sales_target_currency' => 'USD',
+    ]);
+    $own->designation->update(['job_description' => 'Does the work.']);
+
+    $employee = mpProps($this->actingAs($user)->get('/my/profile')->assertOk())['employee'];
+
+    expect($employee['contact']['personal_email'])->toBe('me@home.test')
+        ->and($employee['identity'])->toMatchArray(['father_name' => 'Senior Person', 'marital_status' => 'single'])
+        ->and($employee['employment']['job_description'])->toBe('Does the work.')
+        ->and($employee['employment'])->not->toHaveKey('sales_target');
+});
