@@ -61,8 +61,11 @@ return [
         'payroll.view' => ['admin', 'hr'],
         'payroll.run' => ['admin', 'hr'],
         'payroll.approve' => ['admin'],
-        'performance.manage' => ['admin', 'hr'],
-        'performance.review-team' => ['admin', 'hr', 'manager'],
+        // Growth > Increments: the list, proposals, skipping a cycle and the increment settings (Dec 2026, replacing the
+        // KPI and review permissions). Deciding a proposal is increments.approve; the salary write itself still needs
+        // payroll.run through SaveSalaryProfile.
+        'increments.manage' => ['admin', 'hr'],
+        'increments.approve' => ['admin', 'hr'],
         'assets.manage' => ['admin'],
         'assets.assign' => ['admin', 'hr'],
         'assets.view-team' => ['admin', 'hr', 'manager'],
@@ -91,8 +94,8 @@ return [
         'attendance' => ['settings.manage', 'settings.attendance-leave'],
         'leave' => ['settings.manage', 'settings.attendance-leave'],
         'payroll' => ['settings.manage'],
-        // Owner ruling (26 Nov): HR may change the review rules too.
-        'performance' => ['performance.manage'],
+        // Growth > Increment settings: Admin and HR (the people who propose increments).
+        'increments' => ['increments.manage'],
         'email' => ['settings.manage'],
         // Owner ruling (26 Nov): Settings > Exit (clearance items, experience letter) is editable by Admin and HR.
         'exit' => ['exit.clearance'],
@@ -187,22 +190,13 @@ return [
         'max_days_ahead' => 365,
     ],
 
-    // Allowed values for the Performance module (stored as plain strings). Rules: see the Phase 6b design and plan.
-    'performance' => [
-        // self_review -> manager_review -> ready_to_close -> closed; skipped is a side state (the table: App\Support\Performance\ReviewStates).
-        'review_states' => ['self_review', 'manager_review', 'ready_to_close', 'closed', 'skipped'],
-        'cycle_states' => ['open', 'closed'],
-        'period_types' => ['quarterly', 'monthly'],
-        // A cycle's due date defaults to this many days after its period ends.
-        'default_due_days' => 14,
-        // Score labels: the lowest final score (hundredths) of each label, highest first.
-        'labels' => [
-            ['min' => 450, 'label' => 'Outstanding'],
-            ['min' => 350, 'label' => 'Exceeds'],
-            ['min' => 250, 'label' => 'Meets'],
-            ['min' => 150, 'label' => 'Below'],
-            ['min' => 0, 'label' => 'Unsatisfactory'],
-        ],
+    // Growth > Increments (stored as plain strings). The KPI and review tables stay as history; no screen reads them.
+    'increments' => [
+        // pending -> approved | rejected; skipped is a cycle passed over on purpose (the due month moves on).
+        'statuses' => ['pending', 'approved', 'rejected', 'skipped'],
+        // The longest cycle and reminder window the settings accept.
+        'max_cycle_months' => 24,
+        'max_remind_days' => 120,
     ],
 
     // Date formats offered in Settings > Company (PHP date() syntax). The stored value must be one of these.
@@ -267,11 +261,24 @@ return [
             // First month of the tax year (7 = July to June); a tax year is named by its start year ("2026-27").
             'tax_year_start_month' => 7,
         ],
-        'performance' => [
-            // quarterly | monthly: the kind of period a new cycle covers. Cycles already opened keep theirs.
-            'review_period' => 'quarterly',
-            // Whether a new cycle starts with the person rating themselves. Copied onto each cycle when it opens.
-            'self_review_enabled' => true,
+        'increments' => [
+            // An increment is due every this many months, counted from the joining month (or the last increment).
+            'cycle_months' => 6,
+            // HR and Admin are reminded (dashboard, email) this many days before the due month starts.
+            'remind_days' => 30,
+            // The increment proposed when no rating is picked, in basis points (1000 = 10%).
+            'default_bp' => 1000,
+            // The performance scale, rating 1 (first) to 5 (last): a label and the suggested increment in basis points.
+            'scale' => [
+                ['label' => 'Needs improvement', 'bp' => 0],
+                ['label' => 'Fair', 'bp' => 500],
+                ['label' => 'Good', 'bp' => 800],
+                ['label' => 'Very good', 'bp' => 1000],
+                ['label' => 'Outstanding', 'bp' => 1500],
+            ],
+            // What a proposal shows: late / absent counts over the cycle, and the monthly sales target against what was achieved.
+            'show_attendance' => true,
+            'show_sales' => true,
         ],
         'email' => [
             // An empty host means "use the mailer from .env".

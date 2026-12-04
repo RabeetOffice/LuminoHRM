@@ -13,8 +13,8 @@ import type {
     ExitsWaiting,
     UpcomingLeavers,
 } from '@/components/exit/dashboard-cards';
-import { WaitingReviewsCard } from '@/components/performance/waiting-reviews-card';
-import type { WaitingReviews } from '@/components/performance/waiting-reviews-card';
+import { IncrementsCard } from '@/components/dashboard/increments-card';
+import type { DashboardIncrements } from '@/components/dashboard/increments-card';
 import {
     LeaveStatusCard,
     MyLeaveCard,
@@ -76,10 +76,7 @@ import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { daily } from '@/routes/attendance';
 import { show } from '@/routes/employees';
-import {
-    attendance as myAttendanceRoute,
-    reviews as myReviews,
-} from '@/routes/my';
+import { attendance as myAttendanceRoute } from '@/routes/my';
 
 /** Sent only to people who may see employees (Admin, HR: the company; Manager: their team). */
 type EmployeeCount = {
@@ -148,8 +145,8 @@ type Props = {
     latestPayslip?: LatestPayslip;
     /** The viewer's own assets (everyone with an employee record). */
     myAssets?: MyAssets;
-    /** Reviews waiting on the viewer (everyone with an employee record); the card shows only above zero. */
-    waitingReviews?: WaitingReviews;
+    /** Increments due this month and within the reminder window (increments.manage only). */
+    increments?: DashboardIncrements;
     /** Exits waiting on the viewer (exit.clearance, exit.approve-team, exit.manage); the card shows only above zero. */
     exitsWaiting?: ExitsWaiting;
     /** Approved exits whose last day is in the next 30 days (exit.clearance only). */
@@ -182,7 +179,7 @@ export default function Dashboard({
     payrollThisMonth,
     latestPayslip,
     myAssets,
-    waitingReviews,
+    increments,
     exitsWaiting,
     upcomingLeavers,
     portalPunch,
@@ -405,15 +402,10 @@ export default function Dashboard({
                         <LatestPayslipCard payslip={null} />
                     ) : null}
                     {myAssets && <MyAssetsCard mine={myAssets} />}
-                    {waitingReviews && (
-                        <WaitingReviewsCard
-                            waiting={waitingReviews}
-                            myReviewsHref={myReviews.url()}
-                        />
-                    )}
                     <ExitsWaitingCard waiting={exitsWaiting} />
                     <UpcomingLeaversCard leavers={upcomingLeavers} />
                     {birthdays && <BirthdaysCard birthdays={birthdays} />}
+                    {increments && <IncrementsCard increments={increments} />}
                 </section>
             </div>
         </>

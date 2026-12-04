@@ -23,8 +23,7 @@ const allPermissions = [
     'leave.approve-all',
     'leave.approve-team',
     'payroll.view',
-    'performance.manage',
-    'performance.review-team',
+    'increments.manage',
     'assets.assign',
     'assets.view-team',
     'exit.clearance',
@@ -47,7 +46,6 @@ test('manager never sees Payroll, Settings, Users or Audit Log', () => {
         'employees.view-team',
         'attendance.view-team',
         'leave.approve-team',
-        'performance.review-team',
         'assets.view-team',
         'exit.approve-team',
     ];
@@ -122,10 +120,10 @@ describe('ready flag', () => {
             'Leave Types',
             'Holidays',
         ]);
-        expect(r[2].items.map((i) => i.title)).toEqual(['Performance']);
+        expect(r[2].items.map((i) => i.title)).toEqual(['Increments']);
         expect(r[2].items[0].children?.map((c) => c.title)).toEqual([
-            'KPIs',
-            'Reviews',
+            'Due increments',
+            'Increment settings',
         ]);
         expect(r[3].items.map((i) => i.title)).toEqual(['Payroll', 'Assets']);
         expect(r[3].items[1].children?.map((c) => c.title)).toEqual([
@@ -155,7 +153,6 @@ describe('ready flag', () => {
             'My Leaves',
             'My Payslips',
             'My Assets',
-            'My Reviews',
             'My Resignation',
         ]);
     });
@@ -379,14 +376,12 @@ describe('soon entries (default)', () => {
                     'My Leaves',
                     'My Payslips',
                     'My Assets',
-                    'My Reviews',
                     'My Resignation',
                 ],
             ],
         ]);
         const soon = r.flatMap((g) => g.items).map((i) => i.soon);
         expect(soon).toEqual([
-            false,
             false,
             false,
             false,
@@ -403,7 +398,6 @@ describe('soon entries (default)', () => {
             'employees.view-team',
             'attendance.view-team',
             'leave.approve-team',
-            'performance.review-team',
             'assets.view-team',
             'exit.approve-team',
         ];
@@ -605,7 +599,6 @@ describe('soon entries (default)', () => {
             'My Leaves',
             'My Payslips',
             'My Assets',
-            'My Reviews',
             'My Resignation',
         ]);
     });
@@ -793,54 +786,32 @@ describe('my leaves', () => {
     });
 });
 
-describe('performance', () => {
-    const performanceFor = (perms: string[]) =>
+describe('growth', () => {
+    const incrementsFor = (perms: string[]) =>
         filterNavigation(navigation, perms)
             .flatMap((g) => g.items)
-            .find((i) => i.title === 'Performance');
+            .find((i) => i.title === 'Increments');
 
-    test('HR and Admin see KPIs and Reviews, both ready', () => {
-        const entry = performanceFor([
-            'performance.manage',
-            'performance.review-team',
-        ]);
+    test('HR and Admin see the increments list and its settings, both ready', () => {
+        const entry = incrementsFor(['increments.manage']);
 
         expect(entry?.soon).toBe(false);
-        expect(entry?.children?.map((c) => [c.title, c.soon])).toEqual([
-            ['KPIs', false],
-            ['Reviews', false],
-        ]);
         expect(entry?.children?.map((c) => toUrl(c.href ?? ''))).toEqual([
-            '/performance/kpis',
-            '/performance/reviews',
+            '/growth/increments',
+            '/hrm-settings?group=increments',
         ]);
     });
 
-    test('a manager sees Reviews but not KPIs', () => {
-        const entry = performanceFor(['performance.review-team']);
-
-        expect(entry?.soon).toBe(false);
-        expect(entry?.children?.map((c) => c.title)).toEqual(['Reviews']);
-    });
-
-    test('an employee has no Performance group but has My Reviews, ready', () => {
-        expect(performanceFor([])).toBeUndefined();
-
-        const mine = filterNavigation(navigation, [])
-            .flatMap((g) => g.items)
-            .find((i) => i.title === 'My Reviews');
-
-        expect(mine?.soon).toBe(false);
-        expect(toUrl(mine?.href ?? '')).toBe('/my/reviews');
-    });
-
-    test('activeHref picks the longest match for the performance and my reviews pages', () => {
-        expect(activeHref('/performance/kpis')).toBe('/performance/kpis');
-        expect(activeHref('/performance/reviews/12')).toBe(
-            '/performance/reviews',
+    test('nobody sees KPIs, Reviews or My Reviews any more', () => {
+        const all = JSON.stringify(
+            filterNavigation(navigation, allPermissions, '', full),
         );
-        expect(activeHref('/performance/cycles/3')).toBeUndefined();
-        expect(activeHref('/my/reviews')).toBe('/my/reviews');
+
+        expect(incrementsFor([])).toBeUndefined();
+        for (const t of ['KPIs', 'Reviews', 'Performance']) {
+            expect(all).not.toContain(`"${t}"`);
+        }
+        expect(activeHref('/growth/increments/12')).toBe('/growth/increments');
     });
 });
 

@@ -30,7 +30,8 @@ class Audit
         'leave' => 'Leave',
         'payroll' => 'Payroll',
         'assets' => 'Assets',
-        'performance' => 'Performance',
+        // Increments (and the history of the KPI and review screens removed in Dec 2026).
+        'performance' => 'Growth',
         'exit' => 'Exit',
         'system' => 'System',
     ];

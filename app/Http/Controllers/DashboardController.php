@@ -11,10 +11,11 @@ use App\Support\Attendance\PortalPunch;
 use App\Support\EmployeeAccess;
 use App\Support\EmployeeFiles;
 use App\Support\Exits\DashboardExits;
+use App\Support\Growth\IncrementRoster;
+use App\Support\Growth\IncrementSchedule;
 use App\Support\Leave\DashboardLeave;
 use App\Support\Leave\LeaveBalances;
 use App\Support\Payroll\DashboardPayroll;
-use App\Support\Performance\ReviewsWaiting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
@@ -58,10 +59,10 @@ use Inertia\Response;
  *   myAssets       {count, names, more}  for everyone with an employee record: how many assets they hold, the names of the
  *                  first 5 and how many more there are (App\Support\Assets\DashboardAssets). No cost, no codes, nobody
  *                  else's assets; absent without an employee record.
- *   waitingReviews {self, rate, close, items: [{id, label, url}]}  for everyone with an employee record
- *                  (App\Support\Performance\ReviewsWaiting): their own review waiting for a self-review, reviews they rate,
- *                  reviews ready to close (performance.manage only); up to five links. Counts only: no score, rating or
- *                  comment. The card shows when a count is above zero. Absent without an employee record.
+ *   increments     {window_days, due_count, upcoming_count, people: [{id, name, designation, photo_url, due_month, status,
+ *                  days, proposed}]}  for increments.manage only (App\Support\Growth\IncrementRoster::dashboard): people
+ *                  whose increment is due this month or overdue, and people due within the reminder window (Settings >
+ *                  Increments). Names and months only: never a salary figure.
  *   exitsWaiting   {count, items: [{id, label, url}]}  for exit.clearance / exit.approve-team / exit.manage only
  *                  (App\Support\Exits\DashboardExits): exits waiting for the viewer's decision (their manager step, or the
  *                  final step), approved exits with clearance unfinished (exit.clearance) and settlements ready to approve
@@ -137,7 +138,10 @@ class DashboardController extends Controller
 
         if ($user->employee_id !== null) {
             $props['myAssets'] = DashboardAssets::mine((int) $user->employee_id);
-            $props['waitingReviews'] = ReviewsWaiting::for($user);
+        }
+
+        if ($user->can('increments.manage')) {
+            $props['increments'] = IncrementRoster::dashboard(IncrementSchedule::today());
         }
 
         if ($user->canAny(['exit.clearance', 'exit.approve-team', 'exit.manage'])) {

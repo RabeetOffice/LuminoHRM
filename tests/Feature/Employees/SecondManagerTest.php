@@ -6,15 +6,12 @@ use App\Models\AttendanceCorrection;
 use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Employee;
-use App\Models\Review;
-use App\Models\ReviewCycle;
 use App\Models\User;
 use App\Support\Attendance\CorrectionRouting;
 use App\Support\EmployeeAccess;
 use App\Support\Exits\ExitRouting;
 use App\Support\Leave\LeaveRouting;
 use App\Support\Leave\WaitingForMe;
-use App\Support\Performance\ReviewAccess;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -24,7 +21,7 @@ use Spatie\Activitylog\Models\Activity;
 /*
 | The second reporting manager ("Also reports to", employees.second_manager_id): the form's rules, and the reporting
 | authority it gives. Either manager may decide the manager step of leave and attendance corrections (the first
-| decision completes it), both are mailed, both see the person as their team. The review stays with the first manager.
+| decision completes it), both are mailed, both see the person as their team.
 | "Now" is 2026-11-24 (a Tuesday) 14:00 in Karachi.
 */
 
@@ -300,23 +297,6 @@ it('routes an exit\'s manager step to either manager', function () {
         ->and($routing->decidableStage($team['firstUser'], $exit))->toBe(ExitRouting::STAGE_MANAGER)
         ->and($routing->decidableStage($team['secondUser'], $exit))->toBe(ExitRouting::STAGE_MANAGER)
         ->and($routing->waitingFor($team['secondUser'])->pluck('id')->all())->toBe([$exit->id]);
-});
-
-// ---------------------------------------------------------------- performance
-
-it('keeps the review with the first manager, and shows the second the closed history only', function () {
-    $team = smTeam();
-    $cycle = ReviewCycle::factory()->create(['status' => 'open']);
-    $open = Review::factory()->create(['review_cycle_id' => $cycle->id, 'employee_id' => $team['employee']->id, 'reviewer_id' => $team['first']->id]);
-    $closedCycle = ReviewCycle::factory()->create(['status' => 'closed']);
-    $closed = Review::factory()->create(['review_cycle_id' => $closedCycle->id, 'employee_id' => $team['employee']->id, 'reviewer_id' => $team['first']->id, 'status' => 'closed']);
-
-    expect(ReviewAccess::mayRate($team['firstUser'], $open))->toBeTrue()
-        ->and(ReviewAccess::mayRate($team['secondUser'], $open))->toBeFalse()
-        ->and(ReviewAccess::role($team['secondUser'], $open))->toBeNull()
-        ->and(ReviewAccess::role($team['secondUser'], $closed))->toBe('reviewer')
-        ->and(ReviewAccess::mayRate($team['secondUser'], $closed))->toBeFalse()
-        ->and(ReviewAccess::scope(Review::query(), $team['secondUser'])->pluck('id')->all())->toBe([$closed->id]);
 });
 
 // ---------------------------------------------------------------- designations from the picker

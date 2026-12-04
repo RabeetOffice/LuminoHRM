@@ -79,3 +79,10 @@ Schedule::command('hrm:leave-allocate')
 Schedule::command('hrm:exit-apply-status')
     ->hourlyAt(50)
     ->withoutOverlapping(30);
+
+// Growth > Increments: mails HR and Admin once about each person whose increment comes within the reminder window (Settings >
+// Increments). Idempotent (increment_reminders), so a missed day is caught up by the next run.
+Schedule::command('hrm:increments-remind')
+    ->dailyAt('08:00')
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(30);

@@ -12,7 +12,7 @@ export const PROFILE_TABS = [
     { key: 'leave', label: 'Leave', title: 'Leave' },
     { key: 'salary', label: 'Salary', title: 'Salary' },
     { key: 'assets', label: 'Assets', title: 'Assets' },
-    { key: 'reviews', label: 'Reviews', title: 'Reviews' },
+    { key: 'increments', label: 'Increments', title: 'Increments' },
     { key: 'exit', label: 'Exit', title: 'Exit' },
 ] as const;
 

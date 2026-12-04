@@ -30,6 +30,7 @@ use App\Http\Controllers\Exits\ExitController;
 use App\Http\Controllers\Exits\ExitDocumentController;
 use App\Http\Controllers\Exits\MyResignationController;
 use App\Http\Controllers\Exits\SettlementController;
+use App\Http\Controllers\Growth\IncrementController;
 use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\Leave\BalanceController;
 use App\Http\Controllers\Leave\BalanceImportController;
@@ -50,11 +51,6 @@ use App\Http\Controllers\Payroll\PayrollRunController;
 use App\Http\Controllers\Payroll\PayslipController;
 use App\Http\Controllers\Payroll\SalaryProfileController;
 use App\Http\Controllers\Payroll\TaxReportController;
-use App\Http\Controllers\Performance\CycleController;
-use App\Http\Controllers\Performance\KpiController;
-use App\Http\Controllers\Performance\MyReviewController;
-use App\Http\Controllers\Performance\ReviewController;
-use App\Http\Controllers\Performance\ReviewListController;
 use App\Http\Controllers\Settings\AssetCategoryController;
 use App\Http\Controllers\Settings\DeviceController;
 use App\Http\Controllers\Settings\HrmSettingsController;
@@ -96,9 +92,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // My Assets: the signed-in person's own assets (every role; the account's own employee record only).
     Route::get('my/assets', [MyAssetController::class, 'show'])->name('my.assets');
-
-    // My Reviews: the signed-in person's own reviews (every role; the account's own employee record only, no person in the URL).
-    Route::get('my/reviews', [MyReviewController::class, 'show'])->name('my.reviews');
 
     // My Resignation: the signed-in person's own exit (every role; no person in the URL). Resign, and withdraw before the final
     // approval. The statement and letter downloads are registered with the exit documents below.
@@ -232,42 +225,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('{shift}/make-default', [ShiftController::class, 'makeDefault'])->whereNumber('shift')->name('make-default');
     });
 
-    // Performance > KPIs (Admin, HR). Phase 6b adds cycles and reviews beside it.
-    Route::middleware('can:performance.manage')->prefix('performance/kpis')->name('performance.kpis.')->controller(KpiController::class)->group(function () {
+    // Growth > Increments (Admin, HR). Deciding a proposal is increments.approve; the salary write re-checks payroll.run.
+    // The KPI and review screens were removed (Dec 2026): their URLs are 404 and their tables stay as history.
+    Route::middleware('can:increments.manage')->prefix('growth/increments')->name('growth.increments.')->controller(IncrementController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/', 'store')->name('store');
-        Route::put('{kpi}', 'update')->whereNumber('kpi')->name('update');
-        Route::delete('{kpi}', 'destroy')->whereNumber('kpi')->name('destroy');
+        Route::post('proposals/{increment}/approve', 'approve')->whereNumber('increment')->middleware('can:increments.approve')->name('approve');
+        Route::post('proposals/{increment}/reject', 'reject')->whereNumber('increment')->middleware('can:increments.approve')->name('reject');
+        Route::get('{employee}', 'show')->whereNumber('employee')->name('show');
+        Route::post('{employee}', 'store')->whereNumber('employee')->name('store');
+        Route::post('{employee}/skip', 'skip')->whereNumber('employee')->name('skip');
     });
-
-    // Performance > a review's workflow (signed in only: ReviewAccess decides, 403 otherwise; each action re-checks the actor
-    // under its locks). Static performance/reviews/... routes go above these.
-    Route::prefix('performance/reviews/{review}')->name('performance.reviews.')->controller(ReviewController::class)->group(function () {
-        Route::get('/', 'show')->whereNumber('review')->name('show');
-        Route::put('self', 'selfDraft')->whereNumber('review')->name('self-draft');
-        Route::post('self/submit', 'selfSubmit')->whereNumber('review')->name('self-submit');
-        Route::post('waive', 'waive')->whereNumber('review')->name('waive');
-        Route::put('manager', 'managerDraft')->whereNumber('review')->name('manager-draft');
-        Route::post('manager/submit', 'managerSubmit')->whereNumber('review')->name('manager-submit');
-        Route::post('send-back', 'sendBack')->whereNumber('review')->name('send-back');
-        Route::post('close', 'close')->whereNumber('review')->name('close');
-        Route::post('reopen', 'reopen')->whereNumber('review')->name('reopen');
-        Route::post('skip', 'skip')->whereNumber('review')->name('skip');
-        Route::post('restore', 'restore')->whereNumber('review')->name('restore');
-        Route::put('reviewer', 'reviewer')->whereNumber('review')->name('reviewer');
-    });
-
-    // Performance > review cycles (Admin, HR): open, add people, change the due date, close. Task 4 adds the pages.
-    Route::middleware('can:performance.manage')->prefix('performance/cycles')->name('performance.cycles.')->controller(CycleController::class)->group(function () {
-        Route::post('/', 'store')->name('store');
-        Route::post('{cycle}/people', 'people')->whereNumber('cycle')->name('people');
-        Route::put('{cycle}/due-date', 'dueDate')->whereNumber('cycle')->name('due-date');
-        Route::post('{cycle}/close', 'close')->whereNumber('cycle')->name('close');
-        Route::get('{cycle}', 'show')->whereNumber('cycle')->name('show');
-    });
-
-    // Performance > Reviews: HR and Admin see the cycles, a manager the team list (checked in the controller, 403 otherwise).
-    Route::get('performance/reviews', [ReviewListController::class, 'index'])->name('performance.reviews.index');
 
     // Exit > Resignations & Clearance. The list and the page are for exit.clearance and exit.approve-team (the controller checks and
     // scopes with ExitRouting: 403 for an id out of scope); each write re-checks the actor under its locks. Static paths first.

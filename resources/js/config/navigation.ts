@@ -17,7 +17,6 @@ import {
     ScrollText,
     Settings,
     ShieldCheck,
-    Star,
     TrendingUp,
     UserCircle,
     Users,
@@ -170,16 +169,16 @@ export const navigation: NavGroup[] = [
         label: 'Growth',
         items: [
             {
-                title: 'Performance',
+                // Salary increments every N months from joining (Admin, HR). KPIs and reviews were removed in Dec 2026.
+                title: 'Increments',
                 icon: TrendingUp,
-                permission: ['performance.manage', 'performance.review-team'],
+                permission: 'increments.manage',
                 children: [
+                    { title: 'Due increments', href: '/growth/increments' },
                     {
-                        title: 'KPIs',
-                        href: '/performance/kpis',
-                        permission: 'performance.manage',
+                        title: 'Increment settings',
+                        href: '/hrm-settings?group=increments',
                     },
-                    { title: 'Reviews', href: '/performance/reviews' },
                 ],
             },
         ],
@@ -297,11 +296,6 @@ export const navigation: NavGroup[] = [
                 title: 'My Assets',
                 href: myAssets(),
                 icon: Package,
-            },
-            {
-                title: 'My Reviews',
-                href: '/my/reviews',
-                icon: Star,
             },
             {
                 title: 'My Resignation',

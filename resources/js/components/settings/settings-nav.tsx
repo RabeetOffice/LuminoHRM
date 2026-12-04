@@ -8,7 +8,7 @@ import {
     Mail,
     Package,
     Palette,
-    Target,
+    TrendingUp,
     Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -49,10 +49,11 @@ export const SETTINGS_GROUPS: Record<
         description: 'Day-pay basis, tax mode, notice period, payslip footer.',
         icon: Wallet,
     },
-    performance: {
-        label: 'Performance',
-        description: 'Review period and whether people rate themselves first.',
-        icon: Target,
+    increments: {
+        label: 'Increments',
+        description:
+            'How often increments are due, reminders and the performance scale.',
+        icon: TrendingUp,
     },
     email: {
         label: 'Email',

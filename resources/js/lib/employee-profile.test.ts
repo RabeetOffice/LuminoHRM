@@ -52,7 +52,7 @@ describe('visibleTabs', () => {
             'Leave',
             'Salary',
             'Assets',
-            'Reviews',
+            'Increments',
             'Exit',
         ]);
         expect(PROFILE_TABS[0].title).toBe('Basic Information');

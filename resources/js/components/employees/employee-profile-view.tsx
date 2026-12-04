@@ -33,8 +33,8 @@ import {
     visibleTabs,
     wordFor,
 } from '@/lib/employee-profile';
-import { ReviewsPanel } from '@/components/performance/reviews-panel';
-import type { ProfileReviews } from '@/components/performance/reviews-panel';
+import { IncrementsPanel } from '@/components/growth/increments-panel';
+import type { ProfileIncrements } from '@/components/growth/increments-panel';
 import type { ProfileTabKey } from '@/lib/employee-profile';
 import { formatDate } from '@/lib/format-date';
 import { formatMinutes } from '@/lib/minutes';
@@ -120,8 +120,8 @@ export type EmployeeProfile = {
     salary?: ProfileSalary;
     /** What the person holds and the last returned; cost only with assets.assign. */
     assets?: ProfileAssets;
-    /** The person's closed reviews, newest first. */
-    reviews?: ProfileReviews;
+    /** The person's increments, newest first (the person themself, HR and Admin). */
+    increments?: ProfileIncrements;
     /** The open exit and the history: HR and Admin, and whoever may see one of this person's exits. */
     exit?: ProfileExit;
 };
@@ -499,7 +499,7 @@ export function EmployeeProfileView({
         leave,
         salary,
         assets,
-        reviews,
+        increments,
         exit,
     } = employee;
 
@@ -750,7 +750,7 @@ export function EmployeeProfileView({
                 date={date}
             />
         ),
-        reviews: reviews && <ReviewsPanel reviews={reviews} date={date} />,
+        increments: increments && <IncrementsPanel increments={increments} />,
         exit: exit && (
             <ExitTab
                 exit={exit}

@@ -6,7 +6,7 @@ export type SettingsGroup =
     | 'attendance'
     | 'leave'
     | 'payroll'
-    | 'performance'
+    | 'increments'
     | 'email'
     | 'exit';
 
@@ -67,10 +67,19 @@ export type PayrollValues = {
     tax_year_start_month: number;
 };
 
-export type PerformanceValues = {
-    /** quarterly | monthly: the period a new cycle covers. */
-    review_period: string;
-    self_review_enabled: boolean;
+/** One step of the performance scale (rating 1 first): a name and the suggested increment in basis points. */
+export type IncrementStep = { label: string; bp: number };
+
+export type IncrementsValues = {
+    /** An increment is due every this many months, from joining or the last increment. */
+    cycle_months: number;
+    /** Days before the due month that HR and Admin are reminded. */
+    remind_days: number;
+    /** The increment proposed without a rating, in basis points (1000 = 10%). */
+    default_bp: number;
+    scale: IncrementStep[];
+    show_attendance: boolean;
+    show_sales: boolean;
 };
 
 export type EmailValues = {
@@ -95,7 +104,7 @@ export type SettingsValues = {
     attendance?: AttendanceValues;
     leave?: LeaveValues;
     payroll?: PayrollValues;
-    performance?: PerformanceValues;
+    increments?: IncrementsValues;
     email?: EmailValues;
     exit?: ExitValues;
 };

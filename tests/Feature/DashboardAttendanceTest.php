@@ -401,8 +401,9 @@ it('reads a fixed number of queries whatever the number of people and days', fun
     // Measured: 14 queries for the whole request (10 for attendance and the rest, 3 for the Phase 4 leave figures:
     // open requests, people on leave today, requests by status, 1 for the Phase 5 "Payroll This Month" run), plus 6
     // fixed ones for the Phase 6c exit cards (exits waiting: decisions, clearance, ready settlements, Admin count; leavers
-    // in the next 30 days) = 20 to 21; the bound leaves a margin of 1.
-    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(22);
+    // in the next 30 days) = 20 to 21, plus up to 5 fixed ones for the Increments card (people with designation and
+    // department, last increments, pending proposals); the bound leaves a margin of 1.
+    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(26);
 });
 
 // ---------------------------------------------------------------- leave (Phase 4)

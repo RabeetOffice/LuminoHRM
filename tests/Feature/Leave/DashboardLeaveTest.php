@@ -365,6 +365,7 @@ it('reads a fixed number of queries for the leave figures whatever the number of
     // employee 11 queries for the whole dashboard (Phase 5 added one payroll query each: the "Payroll This Month" run
     // for admin / hr, the own latest payslip for viewers with an employee record; Phase 6b added the two waiting-reviews queries, so a manager now reads 26;
     // Phase 6c added the exit cards: admin 29, manager 28; 1.6.0 added the header clock-in prop, one employee read per
-    // page for viewers with an employee record: manager 30). Still fixed whatever the number of people.
-    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(30);
+    // page for viewers with an employee record: manager 30; Dec 2026 dropped the two waiting-reviews queries and added up
+    // to 5 for the Increments card, Admin and HR only: admin 34). Still fixed whatever the number of people.
+    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(34);
 })->with(['admin', 'hr', 'manager', 'employee']);

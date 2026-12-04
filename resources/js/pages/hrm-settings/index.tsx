@@ -4,9 +4,9 @@ import { BrandingPanel } from '@/components/settings/branding-panel';
 import { CompanyPanel } from '@/components/settings/company-panel';
 import { EmailPanel } from '@/components/settings/email-panel';
 import { ExitPanel } from '@/components/settings/exit-panel';
+import { IncrementsPanel } from '@/components/settings/increments-panel';
 import { LeavePanel } from '@/components/settings/leave-panel';
 import { PayrollPanel } from '@/components/settings/payroll-panel';
-import { PerformancePanel } from '@/components/settings/performance-panel';
 import {
     SETTINGS_GROUPS,
     SettingsNav,
@@ -87,10 +87,10 @@ export default function HrmSettings({
                                 leaveTypes={options.leaveTypes}
                             />
                         )}
-                        {active === 'performance' && values.performance && (
-                            <PerformancePanel
-                                key="performance"
-                                values={values.performance}
+                        {active === 'increments' && values.increments && (
+                            <IncrementsPanel
+                                key="increments"
+                                values={values.increments}
                             />
                         )}
                         {active === 'email' && values.email && (
