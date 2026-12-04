@@ -684,7 +684,9 @@ function EmployeeFormPage({
                     )}
                     type="month"
                     value={data.next_increment_month}
-                    onChange={(e) => set('next_increment_month', e.target.value)}
+                    onChange={(e) =>
+                        set('next_increment_month', e.target.value)
+                    }
                 />
             </Field>
             {editing ? (
@@ -910,7 +912,10 @@ function EmployeeFormPage({
                         {...text('sales_target')}
                         inputMode="numeric"
                         onChange={(e) =>
-                            set('sales_target', cleanWholeNumber(e.target.value))
+                            set(
+                                'sales_target',
+                                cleanWholeNumber(e.target.value),
+                            )
                         }
                         placeholder="15000"
                         autoComplete="off"

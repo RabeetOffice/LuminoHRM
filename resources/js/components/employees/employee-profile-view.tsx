@@ -417,7 +417,10 @@ function salesTargetText(employment: EmployeeEmployment): string | null {
         return null;
     }
 
-    const money = [amount.toLocaleString('en-GB'), employment.sales_target_currency]
+    const money = [
+        amount.toLocaleString('en-GB'),
+        employment.sales_target_currency,
+    ]
         .filter(Boolean)
         .join(' ');
     const note = employment.sales_target_note;

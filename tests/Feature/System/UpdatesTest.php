@@ -81,8 +81,8 @@ it('lists the versions newest first, with known change types, and the newest is 
     $releases = Changelog::releases();
 
     expect($releases)->not->toBeEmpty()
-        ->and($this->version)->toBe('1.7.0')
-        ->and($releases[0]['title'])->toBe('Easier asset hand-overs: assign, transfer and give while adding')
+        ->and($this->version)->toBe('1.8.0')
+        ->and($releases[0]['title'])->toBe('Staff data from the HR sheet, job descriptions and sales targets')
         ->and($releases[0]['date'])->toMatch('/^\d{4}-\d\d-\d\d$/')
         ->and(array_column(Changelog::since('1.0.0'), 'version'))->not->toContain('1.0.0')->toContain('1.1.0')->toContain('1.2.0')
         ->and(Changelog::since($this->version))->toBe([])

@@ -221,6 +221,12 @@ return new class extends Migration
     /** @var array<string, list<string>> */
     private array $report = [];
 
+    /** @var array<string, int> department key => id */
+    private array $departments = [];
+
+    /** @var array<string, array<string, int>> department key => designation => id */
+    private array $designations = [];
+
     public function up(): void
     {
         if (app()->runningUnitTests()) {
@@ -268,15 +274,15 @@ return new class extends Migration
         $leavers = [];
 
         DB::transaction(function () use ($details, &$leavers): void {
-            $departments = [];
+            $this->departments = [];
+            $this->designations = [];
             foreach (self::DEPARTMENTS as $key => [$name, $parent, $former]) {
-                $departments[$key] = $this->department($name, $parent === null ? null : $departments[$parent], $former);
+                $this->departments[$key] = $this->department($name, $parent === null ? null : $this->departmentId($parent), $former);
             }
 
-            $designations = [];
             foreach (self::DESIGNATIONS as $key => $titles) {
                 foreach ($titles as $title => $description) {
-                    $designations[$key][$title] = $this->designation($departments[$key], $title, $description);
+                    $this->designations[$key][$title] = $this->designation($this->departmentId($key), $title, $description);
                 }
             }
 
@@ -300,8 +306,8 @@ return new class extends Migration
 
                 $row = DB::table('employees')->where('id', $id)->first();
                 $values = [
-                    'department_id' => $departments[$department],
-                    'designation_id' => $designations[$department][$title],
+                    'department_id' => $this->departments[$department],
+                    'designation_id' => $this->designations[$department][$title],
                     'employment_type' => $type,
                 ];
 
@@ -362,17 +368,17 @@ return new class extends Migration
             }
 
             foreach (self::HEADS as $key => $code) {
-                DB::table('departments')->where('id', $departments[$key])->update(['head_employee_id' => $ids[$code] ?? null]);
+                DB::table('departments')->where('id', $this->departments[$key])->update(['head_employee_id' => $ids[$code] ?? null]);
             }
 
-            $this->removeUnused(array_values($departments));
+            $this->removeUnused(array_values($this->departments));
             $this->terminate($leavers);
         });
 
         $active = DB::table('employees')->whereIn('status', ['active', 'probation'])
             ->whereNotIn('employee_code', array_column(self::PEOPLE, 0))->orderBy('employee_code')->pluck('employee_code')->all();
         if ($active !== []) {
-            $this->report['active_not_in_sheet'] = $active;
+            $this->report['active_not_in_sheet'] = array_values(array_map('strval', $active));
         }
 
         Audit::tryRecord('employees', 'HR staff sheet applied (1.8.0)', null, ['report' => $this->report]);
@@ -381,13 +387,19 @@ return new class extends Migration
         return $this->report;
     }
 
+    /** The id of the department placed under $key in this run. */
+    private function departmentId(string $key): int
+    {
+        return $this->departments[$key] ?? throw new LogicException("Department [{$key}] is not placed yet.");
+    }
+
     /**
      * Personal columns from the sheet. A blank cell keeps what is stored; a CNIC another person already has is skipped.
      *
      * @param  array<string, mixed>  $d
      * @return array<string, mixed>
      */
-    private function personal(string $code, object $row, array $d): array
+    private function personal(string $code, stdClass $row, array $d): array
     {
         $values = [];
         foreach (['personal_email', 'father_name', 'marital_status', 'phone', 'dob', 'gender', 'joining_date', 'next_increment_month'] as $column) {
@@ -519,11 +531,15 @@ return new class extends Migration
         }
     }
 
-    /** Status terminated (last working day left blank for HR), login disabled through the app's own action. */
+    /**
+     * Status terminated (last working day left blank for HR), login disabled through the app's own action.
+     *
+     * @param  list<int>  $ids
+     */
     private function terminate(array $ids): void
     {
         foreach ($ids as $id) {
-            $employee = Employee::query()->find($id);
+            $employee = Employee::query()->whereKey($id)->firstOrFail();
             $old = $employee->status;
             DB::table('employees')->where('id', $id)->update(['status' => 'terminated', 'updated_at' => now()]);
 
@@ -544,7 +560,11 @@ return new class extends Migration
         }
     }
 
-    /** Writes only the columns that differ (updated_at only then), so a second run changes nothing. */
+    /**
+     * Writes only the columns that differ (updated_at only then), so a second run changes nothing.
+     *
+     * @param  array<string, mixed>  $values
+     */
     private function updateEmployee(int $id, array $values): void
     {
         if ($values === []) {
