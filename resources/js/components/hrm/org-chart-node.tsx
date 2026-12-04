@@ -18,12 +18,10 @@ import { show } from '@/routes/employees';
 
 /** What every card and line of the chart needs from the page (one object, so the nodes themselves stay small). */
 export type ChartContextValue = {
-    /** Edit lines is on: handles show, cards can be dropped on each other, lines can be removed. */
+    /** Arrange is on: cards can be moved, handles show (drag one to another to change a line), lines can be removed. */
     editing: boolean;
     /** Ids matching the search. */
     matches: ReadonlySet<number>;
-    /** The card a dragged card is over right now. */
-    dropTarget: number | null;
     onToggle: (id: number) => void;
     onRemove: (person: number, second: boolean) => void;
 };
@@ -31,7 +29,6 @@ export type ChartContextValue = {
 export const ChartContext = createContext<ChartContextValue>({
     editing: false,
     matches: new Set(),
-    dropTarget: null,
     onToggle: () => {},
     onRemove: () => {},
 });
@@ -54,11 +51,12 @@ export type PersonNodeType = Node<PersonData, 'person'>;
 /** One person: department stripe, photo or initials, name, designation, department and the report count. */
 export const PersonNode = memo(function PersonNode({
     data,
+    selected,
+    dragging,
 }: NodeProps<PersonNodeType>) {
-    const { editing, matches, dropTarget, onToggle } = useContext(ChartContext);
+    const { editing, matches, onToggle } = useContext(ChartContext);
     const { person, reports, open, colour } = data;
     const matched = matches.has(person.id);
-    const target = dropTarget === person.id;
 
     const handle = cn(
         '!size-4 !border-2 !border-primary !bg-background !transition-transform hover:!scale-125',
@@ -79,9 +77,11 @@ export const PersonNode = memo(function PersonNode({
             className={cn(
                 'relative flex flex-col justify-center gap-2 overflow-visible rounded-xl border bg-card py-2.5 pr-3 pl-5 text-left shadow-sm transition-[box-shadow,border-color] duration-200 hover:shadow-md',
                 editing && 'cursor-grab',
+                editing && dragging && 'cursor-grabbing shadow-lg',
                 matched && 'border-primary shadow-md ring-4 ring-primary/25',
-                target &&
-                    'border-emerald-500 shadow-md ring-4 ring-emerald-500/30',
+                editing &&
+                    selected &&
+                    'border-sky-500 shadow-md ring-4 ring-sky-500/30',
             )}
         >
             <div
@@ -170,7 +170,7 @@ export const PersonNode = memo(function PersonNode({
                 position={Position.Bottom}
                 isConnectable={editing}
                 className={handle}
-                title="Drag from here to a person's top dot, or onto their card, to make them report to this person"
+                title="Drag from here to a person's top dot to make them report to this person"
             />
         </div>
     );

@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Actions\Employees\ChangeReportingLine;
 use App\Models\Employee;
+use App\Models\OrgChartPosition;
+use App\Support\Audit\Audit;
 use App\Support\EmployeeAccess;
 use App\Support\EmployeeFiles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -68,8 +71,17 @@ class OrganizationChartController extends Controller
             ];
         })->values()->all();
 
+        // The shared saved layout, for the people on this chart only: [{id, x, y}, ...].
+        $positions = OrgChartPosition::query()
+            ->whereIn('employee_id', array_keys($shown))
+            ->orderBy('employee_id')
+            ->get(['employee_id', 'x', 'y'])
+            ->map(fn (OrgChartPosition $p) => ['id' => $p->employee_id, 'x' => $p->x, 'y' => $p->y])
+            ->values()->all();
+
         return Inertia::render('organization-chart/index', [
             'nodes' => $nodes,
+            'positions' => $positions,
             // Drag-to-connect is the employee edit's permission (it changes manager_id); others get a read-only chart.
             'canEdit' => $user->can('employees.manage'),
         ]);
@@ -106,6 +118,85 @@ class OrganizationChartController extends Controller
             'manager_id' => $employee->manager_id,
             'second_manager_id' => $employee->second_manager_id,
         ]);
+    }
+
+    /** How far from the origin a card may be saved (canvas pixels). Far beyond any real chart. */
+    public const MAX_COORD = 1_000_000;
+
+    /**
+     * PUT organization-chart/positions: save where cards sit on the shared layout (Arrange). Body:
+     * {positions: [{id, x, y}, ...]}; x and y null removes that person's saved spot (undo back to the automatic
+     * layout). Only people the viewer can see. Moving cards changes nobody's reporting line and is not audited
+     * (only a reset is). JSON: how many rows were written.
+     */
+    public function positions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'positions' => ['required', 'array', 'min:1', 'max:2000'],
+            'positions.*.id' => ['required', 'integer', 'distinct'],
+            'positions.*.x' => ['present', 'nullable', 'integer', 'between:-'.self::MAX_COORD.','.self::MAX_COORD, 'required_with:positions.*.y'],
+            'positions.*.y' => ['present', 'nullable', 'integer', 'between:-'.self::MAX_COORD.','.self::MAX_COORD, 'required_with:positions.*.x'],
+        ]);
+
+        /** @var list<array{id: int, x: int|null, y: int|null}> $rows */
+        $rows = $data['positions'];
+        $ids = array_map(fn (array $r): int => (int) $r['id'], $rows);
+
+        $visible = (new EmployeeAccess($request->user()))->scope(Employee::query())->whereKey($ids)->count();
+        abort_unless($visible === count($ids), 422, 'Choose people on the chart.');
+
+        $by = $request->user()->getKey();
+        $now = now();
+        $place = [];
+        $clear = [];
+
+        foreach ($rows as $row) {
+            if ($row['x'] === null || $row['y'] === null) {
+                $clear[] = (int) $row['id'];
+            } else {
+                $place[] = [
+                    'employee_id' => (int) $row['id'],
+                    'x' => (int) $row['x'],
+                    'y' => (int) $row['y'],
+                    'updated_by' => $by,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        DB::transaction(function () use ($place, $clear): void {
+            if ($clear !== []) {
+                OrgChartPosition::query()->whereIn('employee_id', $clear)->delete();
+            }
+
+            if ($place !== []) {
+                OrgChartPosition::query()->upsert($place, ['employee_id'], ['x', 'y', 'updated_by', 'updated_at']);
+            }
+        });
+
+        return response()->json(['saved' => count($place), 'cleared' => count($clear)]);
+    }
+
+    /**
+     * DELETE organization-chart/positions: "Auto arrange". Clears the whole shared layout, so everyone sees the
+     * automatic tree again, and writes one audit entry. JSON: how many saved spots were cleared.
+     */
+    public function resetPositions(Request $request): JsonResponse
+    {
+        $cleared = DB::transaction(function () use ($request): int {
+            $count = OrgChartPosition::query()->count();
+            OrgChartPosition::query()->delete();
+
+            Audit::record('organization', 'Organization chart layout reset', null, [
+                'old' => ['saved card positions' => $count],
+                'attributes' => ['saved card positions' => 0],
+            ], $request->user());
+
+            return $count;
+        });
+
+        return response()->json(['cleared' => $cleared]);
     }
 
     /**

@@ -14,19 +14,21 @@ import type {
     NodeTypes,
     OnNodeDrag,
     OnNodesChange,
+    SelectionDragHandler,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
     ChevronsDownUp,
     ChevronsUpDown,
-    Link2,
     LocateFixed,
     Maximize,
     Minus,
+    Move,
     Network,
     Plus,
     Search,
     Undo2,
+    WandSparkles,
     X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -47,8 +49,18 @@ import type {
     PersonNodeType,
 } from '@/components/hrm/org-chart-node';
 import { PageHeader } from '@/components/hrm/page-header';
+import { ConfirmDialog } from '@/components/hrm/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+    GRID,
+    arrange,
+    nudged,
+    placementsAfterMove,
+    savedBefore,
+    withPlacements,
+} from '@/lib/org-arrange';
+import type { Pos } from '@/lib/org-arrange';
 import {
     CARD_H,
     CARD_W,
@@ -61,7 +73,7 @@ import {
     undoFor,
 } from '@/lib/org-layout';
 import type { LineChange } from '@/lib/org-layout';
-import { saveLine } from '@/lib/org-lines';
+import { resetPositions, saveLine, savePositions } from '@/lib/org-lines';
 import {
     buildTree,
     departmentColour,
@@ -76,7 +88,9 @@ import { index } from '@/routes/organization-chart';
 type Props = {
     /** Everyone the viewer may see (active and probation only), manager_id already pointing at a shown person or null. */
     nodes: OrgNode[];
-    /** May change reporting lines (the employee edit's permission). Others get a read-only chart. */
+    /** The shared saved layout: where cards were put in Arrange (people without one are placed automatically). */
+    positions: Array<{ id: number; x: number; y: number }>;
+    /** May arrange the chart and change reporting lines (the employee edit's permission). Others get a read-only chart. */
     canEdit: boolean;
 };
 
@@ -93,7 +107,18 @@ const EMPTY = new Set<number>();
 /** A big company opens with everything from the third level down folded (the cards stay readable). */
 const FOLD_ABOVE = 150;
 
-type Undo = { person: number; before: LineChange };
+/** One step Undo takes back: a reporting line, or card moves (each card's saved spot before, null: none). */
+type Undo =
+    | { kind: 'line'; person: number; before: LineChange }
+    | { kind: 'move'; before: Map<number, Pos | null> };
+
+type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
+
+/** How long after the last move the layout is saved. */
+const SAVE_AFTER_MS = 700;
+
+const toMap = (list: Props['positions']): Map<number, Pos> =>
+    new Map(list.map((p) => [p.id, { x: p.x, y: p.y }]));
 type Pending = { person: number; manager: number; x: number; y: number };
 
 /** The people to fold when a big company opens: everyone with reports from the third level down. */
@@ -126,7 +151,11 @@ export default function OrganizationChart(props: Props) {
     );
 }
 
-function Chart({ nodes: serverNodes, canEdit }: Props) {
+function Chart({
+    nodes: serverNodes,
+    positions: serverPositions,
+    canEdit,
+}: Props) {
     const flow = useReactFlow();
     const wrap = useRef<HTMLDivElement>(null);
 
@@ -139,24 +168,33 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         setPeople(serverNodes);
     }
 
+    // The saved layout on screen, kept the same way (a move shows at once and is saved shortly after).
+    const [saved, setSaved] = useState(() => toMap(serverPositions));
+    const [seenPositions, setSeenPositions] = useState(serverPositions);
+
+    if (seenPositions !== serverPositions) {
+        setSeenPositions(serverPositions);
+        setSaved(toMap(serverPositions));
+    }
+
     const [department, setDepartment] = useState('');
     const [query, setQuery] = useState('');
     const [editMode, setEditMode] = useState(false);
     const [undo, setUndo] = useState<Undo[]>([]);
     const [selectedLine, setSelectedLine] = useState<string | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
-    const [dragging, setDragging] = useState<{
-        id: string;
-        x: number;
-        y: number;
-    } | null>(null);
-    const [dropTarget, setDropTarget] = useState<number | null>(null);
+    // Where the cards being dragged are right now (the drop saves them).
+    const [dragging, setDragging] = useState<Map<string, Pos> | null>(null);
+    const [selected, setSelected] = useState<ReadonlySet<number>>(EMPTY);
+    const [saveState, setSaveState] = useState<SaveState>('idle');
+    const [confirmReset, setConfirmReset] = useState(false);
     const [collapsed, setCollapsed] = useState<Set<number>>(() =>
         foldedAtStart(serverNodes),
     );
 
     const filtered = department !== '';
-    // Lines are edited on the whole chart only: in one department a drawn line can skip a hidden manager.
+    // Arranging and lines happen on the whole chart only: in one department a drawn line can skip a hidden manager,
+    // and the cards around the department's people are not on screen.
     const editing = canEdit && editMode && !filtered;
 
     const shown = useMemo(
@@ -174,14 +212,37 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         () => layoutChart(roots, collapsed, !filtered),
         [roots, collapsed, filtered],
     );
+    // The automatic tree with every saved card moved to its saved spot (org-arrange.ts).
+    const arranged = useMemo(() => arrange(layout, saved), [layout, saved]);
     const byId = useMemo(
         () => new Map(everyone.map((n) => [n.id, n])),
         [everyone],
     );
     const cardAt = useMemo(
-        () => new Map(layout.cards.map((c) => [c.id, c])),
-        [layout],
+        () => new Map(arranged.cards.map((c) => [c.id, c])),
+        [arranged],
     );
+
+    // What the opening view frames: the automatic tree (from 0, 0), or the rectangle around the arranged cards.
+    const frame = useMemo(() => {
+        if (!arranged.arranged) {
+            return {
+                x: 0,
+                y: 0,
+                width: layout.width,
+                height: layout.height,
+                rootCentres: layout.rootCentres,
+            };
+        }
+
+        const b = arranged.bounds;
+        const top = roots[0] ? cardAt.get(roots[0].id) : undefined;
+
+        return {
+            ...b,
+            rootCentres: top ? [top.x + CARD_W / 2 - b.x] : [],
+        };
+    }, [arranged, layout, roots, cardAt]);
     const withReports = useMemo(
         () =>
             new Set(
@@ -201,7 +262,7 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
     const searching = query.trim() !== '';
 
     // The opening view: fitted, never below 55%, focused on the top of the tree.
-    const layoutRef = useRef(layout);
+    const layoutRef = useRef(frame);
     const homeAfterLayout = useRef(false);
     const goHome = useCallback(
         (animate = true) => {
@@ -211,22 +272,35 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                 return;
             }
 
-            const view = openingView(
-                layoutRef.current,
-                box.clientWidth,
-                box.clientHeight,
+            const f = layoutRef.current;
+            const view = openingView(f, box.clientWidth, box.clientHeight);
+            void flow.setViewport(
+                {
+                    zoom: view.zoom,
+                    x: view.x - f.x * view.zoom,
+                    y: view.y - f.y * view.zoom,
+                },
+                { duration: animate ? 400 : 0 },
             );
-            void flow.setViewport(view, { duration: animate ? 400 : 0 });
         },
         [flow],
     );
 
+    // A drop: the cards are already where they land, so nothing glides and the lines stay.
+    const quiet = useRef(false);
+
     useEffect(() => {
-        layoutRef.current = layout;
+        layoutRef.current = frame;
 
         if (homeAfterLayout.current) {
             homeAfterLayout.current = false;
             goHome();
+        }
+
+        if (quiet.current) {
+            quiet.current = false;
+
+            return;
         }
 
         // The cards glide to their new places; the lines (drawn at once) wait for them and fade back in.
@@ -237,8 +311,128 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         );
         box?.classList.add('org-flow--moving');
 
-        return () => window.clearTimeout(timer);
-    }, [layout, goHome]);
+        // A drop right after a glide must not leave the lines hidden.
+        return () => {
+            window.clearTimeout(timer);
+            box?.classList.remove('org-flow--moving');
+        };
+    }, [arranged, frame, goHome]);
+
+    // ------------------------------------------------------------ saving the layout
+
+    // Moves wait SAVE_AFTER_MS for the next one, then go in one request. A failed save keeps them for the next try.
+    const unsaved = useRef(new Map<number, Pos | null>());
+    const saveTimer = useRef<number | null>(null);
+
+    const flush = useCallback(() => {
+        saveTimer.current = null;
+        const batch = unsaved.current;
+        unsaved.current = new Map();
+
+        if (batch.size === 0) {
+            return;
+        }
+
+        savePositions(batch)
+            .then(() => {
+                if (unsaved.current.size === 0 && saveTimer.current === null) {
+                    setSaveState('saved');
+                }
+            })
+            .catch((error: unknown) => {
+                for (const [id, p] of batch) {
+                    if (!unsaved.current.has(id)) {
+                        unsaved.current.set(id, p);
+                    }
+                }
+
+                setSaveState('failed');
+                toast.error(
+                    error instanceof Error
+                        ? `${error.message} Your last moves are not saved yet; the next move tries again.`
+                        : 'Could not save the layout.',
+                );
+            });
+    }, []);
+
+    const queueSave = useCallback(
+        (changes: ReadonlyMap<number, Pos | null>) => {
+            for (const [id, p] of changes) {
+                unsaved.current.set(id, p);
+            }
+
+            setSaveState('saving');
+
+            if (saveTimer.current !== null) {
+                window.clearTimeout(saveTimer.current);
+            }
+
+            saveTimer.current = window.setTimeout(flush, SAVE_AFTER_MS);
+        },
+        [flush],
+    );
+
+    // Leaving the page sends what is still waiting.
+    useEffect(
+        () => () => {
+            if (saveTimer.current !== null) {
+                window.clearTimeout(saveTimer.current);
+                flush();
+            }
+        },
+        [flush],
+    );
+
+    /** Cards moved (or put back by Undo): shown at once, saved shortly after. */
+    const place = useCallback(
+        (changes: ReadonlyMap<number, Pos | null>, record = true) => {
+            if (changes.size === 0) {
+                return;
+            }
+
+            const before = savedBefore(saved, changes.keys());
+            setSaved((s) => withPlacements(s, changes));
+
+            if (record) {
+                setUndo((stack) => [...stack, { kind: 'move', before }]);
+            }
+
+            queueSave(changes);
+        },
+        [saved, queueSave],
+    );
+
+    /** "Auto arrange": clears the shared layout (Undo puts it back). */
+    const autoArrange = useCallback(() => {
+        setConfirmReset(false);
+
+        if (saveTimer.current !== null) {
+            window.clearTimeout(saveTimer.current);
+            saveTimer.current = null;
+        }
+
+        unsaved.current = new Map();
+        const before = new Map<number, Pos | null>(saved);
+        setSaved(new Map());
+        setSelected(EMPTY);
+        homeAfterLayout.current = true;
+        setSaveState('saving');
+
+        resetPositions()
+            .then(() => {
+                setUndo((stack) => [...stack, { kind: 'move', before }]);
+                setSaveState('saved');
+            })
+            .catch((error: unknown) => {
+                setSaved((s) => withPlacements(s, before));
+                setSaveState('failed');
+                toast.error(
+                    error instanceof Error
+                        ? error.message
+                        : 'Could not reset the layout.',
+                );
+            });
+    }, [saved]);
 
     // ------------------------------------------------------------ saving a line
 
@@ -253,7 +447,7 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
             const before = undoFor(current, change);
             setPeople((all) => applyLine(all, person, change));
 
-            const entry: Undo = { person, before };
+            const entry: Undo = { kind: 'line', person, before };
 
             if (record) {
                 setUndo((stack) => [...stack, entry]);
@@ -315,8 +509,13 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         }
 
         setUndo((stack) => stack.slice(0, -1));
-        setLine(last.person, last.before, false);
-    }, [undo, setLine]);
+
+        if (last.kind === 'line') {
+            setLine(last.person, last.before, false);
+        } else {
+            place(last.before, false);
+        }
+    }, [undo, setLine, place]);
 
     const removeLine = useCallback(
         (person: number, second: boolean) => {
@@ -366,9 +565,33 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                 return;
             }
 
+            const arrows: Record<string, [number, number]> = {
+                ArrowLeft: [-1, 0],
+                ArrowRight: [1, 0],
+                ArrowUp: [0, -1],
+                ArrowDown: [0, 1],
+            };
+            const arrow = arrows[e.key];
+
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
                 undoLast();
+            } else if (arrow && selected.size > 0) {
+                // One grid step; with Shift, four.
+                e.preventDefault();
+                const step = e.shiftKey ? GRID * 4 : GRID;
+                place(
+                    placementsAfterMove(
+                        arranged.cards,
+                        saved,
+                        nudged(
+                            arranged.cards,
+                            selected,
+                            arrow[0] * step,
+                            arrow[1] * step,
+                        ),
+                    ),
+                );
             } else if (
                 (e.key === 'Delete' || e.key === 'Backspace') &&
                 selectedLine
@@ -379,19 +602,30 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
             } else if (e.key === 'Escape') {
                 setSelectedLine(null);
                 setPending(null);
+                setSelected(EMPTY);
             }
         };
         window.addEventListener('keydown', onKey);
 
         return () => window.removeEventListener('keydown', onKey);
-    }, [editing, undoLast, removeLine, selectedLine]);
+    }, [
+        editing,
+        undoLast,
+        removeLine,
+        selectedLine,
+        selected,
+        place,
+        arranged,
+        saved,
+    ]);
 
     // ------------------------------------------------------------ the nodes and lines
 
     const flowNodes = useMemo(() => {
         const out: Array<PersonNodeType | BoxNodeType> = [];
 
-        if (layout.box) {
+        // The "No manager yet" box frames the automatic spots only.
+        if (layout.box && !arranged.arranged) {
             out.push({
                 id: 'box',
                 type: 'box',
@@ -407,14 +641,14 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
             });
         }
 
-        for (const c of layout.cards) {
+        for (const c of arranged.cards) {
             const person = byId.get(c.id);
 
             if (!person) {
                 continue;
             }
 
-            const drag = dragging?.id === String(c.id) ? dragging : null;
+            const drag = dragging?.get(String(c.id));
 
             out.push({
                 id: String(c.id),
@@ -429,7 +663,8 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                     colour: departmentColour(person.department),
                 },
                 draggable: editing,
-                selectable: false,
+                selectable: editing,
+                selected: editing && selected.has(c.id),
                 deletable: false,
                 connectable: editing,
                 zIndex: drag ? 10 : 0,
@@ -437,11 +672,11 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         }
 
         return out;
-    }, [layout, byId, collapsed, editing, dragging]);
+    }, [layout, arranged, byId, collapsed, editing, dragging, selected]);
 
     const flowEdges = useMemo(() => {
         // Edge ids: "m-<manager>-<person>" (first line) or "s-<manager>-<person>" (second line).
-        const out: Edge[] = layout.edges.map((e) => {
+        const out: Edge[] = arranged.edges.map((e) => {
             const id = `m-${e.source}-${e.target}`;
 
             return {
@@ -483,53 +718,88 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         }
 
         return out;
-    }, [layout, shown, cardAt, editing, selectedLine]);
+    }, [arranged, shown, cardAt, editing, selectedLine]);
 
     // ------------------------------------------------------------ canvas events
 
     const onNodesChange: OnNodesChange<PersonNodeType | BoxNodeType> =
         useCallback((changes) => {
+            let moving: Map<string, Pos> | null = null;
+            let picked: Map<number, boolean> | null = null;
+
             for (const change of changes) {
                 if (
                     change.type === 'position' &&
                     change.dragging &&
                     change.position
                 ) {
-                    setDragging({ id: change.id, ...change.position });
+                    moving ??= new Map();
+                    moving.set(change.id, change.position);
+                } else if (change.type === 'select' && change.id !== 'box') {
+                    picked ??= new Map();
+                    picked.set(Number(change.id), change.selected);
                 }
+            }
+
+            if (moving) {
+                const m = moving;
+                setDragging((d) => new Map([...(d ?? []), ...m]));
+            }
+
+            if (picked) {
+                const p = picked;
+                setSelected((current) => {
+                    const next = new Set(current);
+
+                    for (const [id, on] of p) {
+                        if (on) {
+                            next.add(id);
+                        } else {
+                            next.delete(id);
+                        }
+                    }
+
+                    return next;
+                });
             }
         }, []);
 
-    const overlapped = useCallback(
-        (node: Parameters<OnNodeDrag>[1]) =>
-            flow
-                .getIntersectingNodes(node, true)
-                .find((n) => n.type === 'person' && n.id !== node.id),
-        [flow],
-    );
+    // A drop saves where the cards landed (snapped), and pins every other card on screen that had no saved spot yet.
+    // Moving a card never changes a reporting line.
+    const drop = useCallback(
+        (dropped: Array<{ id: string; position: Pos }>) => {
+            const moved = new Map<number, Pos>();
 
-    const onNodeDrag: OnNodeDrag = useCallback(
-        (_event, node) => {
-            const over = overlapped(node);
-            setDropTarget(over ? Number(over.id) : null);
+            for (const n of dropped) {
+                if (n.id !== 'box') {
+                    moved.set(Number(n.id), n.position);
+                }
+            }
+
+            setDragging(null);
+            const changed = [...moved].some(([id, p]) => {
+                const now = cardAt.get(id);
+
+                return !now || now.x !== p.x || now.y !== p.y;
+            });
+
+            if (!changed) {
+                return;
+            }
+
+            quiet.current = true;
+            place(placementsAfterMove(arranged.cards, saved, moved));
         },
-        [overlapped],
+        [cardAt, place, arranged, saved],
     );
 
     const onNodeDragStop: OnNodeDrag = useCallback(
-        (event, node) => {
-            const over = overlapped(node);
-            setDragging(null);
-            setDropTarget(null);
-
-            if (over) {
-                connect(Number(node.id), Number(over.id), event.shiftKey, {
-                    x: pointer.current.x,
-                    y: pointer.current.y,
-                });
-            }
-        },
-        [overlapped, connect],
+        (_event, _node, nodes) => drop(nodes),
+        [drop],
+    );
+    const onSelectionDragStop: SelectionDragHandler = useCallback(
+        (_event, nodes) => drop(nodes),
+        [drop],
     );
 
     // Dragged from the manager's bottom dot (source) to the person's top dot (target).
@@ -600,11 +870,10 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
         () => ({
             editing,
             matches,
-            dropTarget,
             onToggle: toggle,
             onRemove: removeLine,
         }),
-        [editing, matches, dropTarget, toggle, removeLine],
+        [editing, matches, toggle, removeLine],
     );
 
     const chooseDepartment = (value: string) => {
@@ -624,7 +893,7 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                     title="Organization Chart"
                     subtitle={
                         canEdit
-                            ? 'Who reports to whom. Turn on Edit lines to change it by dragging.'
+                            ? 'Who reports to whom. Turn on Arrange to move cards where you like and change reporting lines.'
                             : 'Who reports to whom. Drag to move around, scroll or pinch to zoom.'
                     }
                 />
@@ -691,29 +960,60 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                                         disabled={filtered}
                                         title={
                                             filtered
-                                                ? 'Show all departments to edit lines'
-                                                : undefined
+                                                ? 'Show all departments to arrange the chart'
+                                                : 'Move cards anywhere and change who reports to whom'
                                         }
                                         onClick={() => {
                                             setEditMode((on) => !on);
                                             setSelectedLine(null);
                                             setPending(null);
+                                            setSelected(EMPTY);
                                         }}
                                     >
-                                        <Link2 />
-                                        Edit lines
+                                        <Move />
+                                        Arrange
                                     </Button>
                                     {editing && (
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={undo.length === 0}
-                                            onClick={undoLast}
-                                            title="Undo the last change (Ctrl+Z)"
+                                        <>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={undo.length === 0}
+                                                onClick={undoLast}
+                                                title="Undo the last move or line change (Ctrl+Z)"
+                                            >
+                                                <Undo2 />
+                                                Undo
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={saved.size === 0}
+                                                onClick={() =>
+                                                    setConfirmReset(true)
+                                                }
+                                                title="Forget where cards were put and lay the chart out automatically"
+                                            >
+                                                <WandSparkles />
+                                                Auto arrange
+                                            </Button>
+                                        </>
+                                    )}
+                                    {editing && saveState !== 'idle' && (
+                                        <span
+                                            aria-live="polite"
+                                            className={cn(
+                                                'text-xs text-muted-foreground',
+                                                saveState === 'failed' &&
+                                                    'text-destructive',
+                                            )}
                                         >
-                                            <Undo2 />
-                                            Undo
-                                        </Button>
+                                            {saveState === 'saving'
+                                                ? 'Saving…'
+                                                : saveState === 'saved'
+                                                  ? 'Saved'
+                                                  : 'Not saved'}
+                                        </span>
                                     )}
                                 </>
                             )}
@@ -767,8 +1067,8 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                                     edgeTypes={edgeTypes}
                                     onInit={() => goHome(false)}
                                     onNodesChange={onNodesChange}
-                                    onNodeDrag={onNodeDrag}
                                     onNodeDragStop={onNodeDragStop}
+                                    onSelectionDragStop={onSelectionDragStop}
                                     onConnect={onConnect}
                                     onEdgeClick={(_e, edge) => {
                                         if (editing) {
@@ -778,13 +1078,21 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                                     onPaneClick={() => {
                                         setSelectedLine(null);
                                         setPending(null);
+                                        setSelected(EMPTY);
                                     }}
                                     nodesDraggable={editing}
                                     nodesConnectable={editing}
                                     elementsSelectable={editing}
+                                    // Arrange: Shift-click adds a card to the selection, Shift-drag on the canvas
+                                    // draws a selection box; the arrow keys are handled above (one grid step).
+                                    snapToGrid={editing}
+                                    snapGrid={[GRID, GRID]}
+                                    selectionKeyCode={editing ? 'Shift' : null}
+                                    multiSelectionKeyCode={
+                                        editing ? 'Shift' : null
+                                    }
+                                    disableKeyboardA11y={editing}
                                     deleteKeyCode={null}
-                                    selectionKeyCode={null}
-                                    multiSelectionKeyCode={null}
                                     connectionRadius={36}
                                     minZoom={0.1}
                                     maxZoom={1.6}
@@ -864,17 +1172,34 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                     onClose={() => setPending(null)}
                 />
             )}
+
+            <ConfirmDialog
+                open={confirmReset}
+                onOpenChange={setConfirmReset}
+                title="Arrange automatically?"
+                description="Every card goes back to the automatic tree, for everyone who opens the chart. Reporting lines do not change. Undo puts your arrangement back."
+                confirmLabel="Auto arrange"
+                destructive={false}
+                onConfirm={autoArrange}
+            />
         </>
     );
 }
 
 function EditHint() {
     return (
-        <p className="max-w-xs rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur">
-            Drag from a manager's bottom dot to a person's top dot, or drop a
-            card on its manager. Hold Shift to add an "also reports to" line.
-            Click a line to remove it.
-        </p>
+        <div className="max-w-xs space-y-1 rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur">
+            <p>
+                Drag a card to move it; it stays where you drop it. Shift-click
+                or Shift-drag to pick several, arrow keys to nudge. Moving never
+                changes who reports to whom.
+            </p>
+            <p>
+                To change a line, drag from a manager's bottom dot to a person's
+                top dot (hold Shift for an "also reports to" line). Click a line
+                to remove it.
+            </p>
+        </div>
     );
 }
 

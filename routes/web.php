@@ -205,6 +205,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Drag-to-connect on the chart: the employee edit's permission, and the same rules (ChangeReportingLine).
     Route::patch('organization-chart/{employee}/manager', [OrganizationChartController::class, 'manager'])
         ->whereNumber('employee')->middleware('can:employees.manage')->name('organization-chart.manager');
+    // Arrange on the chart: the shared saved layout (card positions). Same permission as changing reporting lines.
+    Route::put('organization-chart/positions', [OrganizationChartController::class, 'positions'])
+        ->middleware('can:employees.manage')->name('organization-chart.positions');
+    Route::delete('organization-chart/positions', [OrganizationChartController::class, 'resetPositions'])
+        ->middleware('can:employees.manage')->name('organization-chart.positions.reset');
 
     // Attendance > Daily. The list: view-all or view-team (checked in the controller), scoped by EmployeeAccess. Manual
     // correction and its removal: attendance.edit, and the controller checks the scope and the date (403).
