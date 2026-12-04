@@ -452,6 +452,29 @@ export function applyLine(
 }
 
 /**
+ * What undoing `change` on `node` sends back: only the lines the change touched (plus the second manager when the
+ * change clears the first, which clears the second too). A line it did not touch is never sent: the chart draws the
+ * nearest shown manager, which is not always the stored one, so sending it back would change the record.
+ */
+export function undoFor(node: OrgNode, change: LineChange): LineChange {
+    const before: LineChange = {};
+
+    if ('manager_id' in change) {
+        before.manager_id = node.manager_id;
+
+        if (change.manager_id === null && node.second_manager_id != null) {
+            before.second_manager_id = node.second_manager_id;
+        }
+    }
+
+    if ('second_manager_id' in change) {
+        before.second_manager_id = node.second_manager_id ?? null;
+    }
+
+    return before;
+}
+
+/**
  * Why `managerId` cannot be set as the manager (or second manager) of `personId`, in words, or null when it can.
  */
 export function lineProblem(

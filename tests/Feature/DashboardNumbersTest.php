@@ -38,7 +38,8 @@ function dnPlace(): array
 
 function dnEmployee(array $attrs = []): Employee
 {
-    return Employee::factory()->create(array_merge(dnPlace(), $attrs));
+    // A fixed past joining date: the tests freeze "now", and a random one could fall after it.
+    return Employee::factory()->create(array_merge(dnPlace(), ['joining_date' => '2020-01-01'], $attrs));
 }
 
 function dnProps($response): array
@@ -177,6 +178,33 @@ it('sends an empty birthday list when nobody has a birthday this month', functio
 
     expect($props['birthdays']['people'])->toBe([])
         ->and($props['birthdays']['label'])->toBe('June');
+});
+
+it('lists every working person born this month, earlier days included, but not leavers or people who have not started', function () {
+    Date::setTestNow('2026-12-04 06:00:00'); // 11:00 on 4 December in Karachi
+    dnEmployee(['first_name' => 'Rabeet', 'dob' => '1990-12-08']);
+    dnEmployee(['first_name' => 'Moiz', 'dob' => '1995-12-27']);
+    dnEmployee(['first_name' => 'Earlier', 'dob' => '1993-12-02']);
+    dnEmployee(['first_name' => 'Today', 'dob' => '1992-12-04', 'status' => 'probation']);
+    dnEmployee(['first_name' => 'Inactive', 'dob' => '1991-12-10', 'status' => 'inactive']);
+    dnEmployee(['first_name' => 'Terminated', 'dob' => '1991-12-12', 'status' => 'terminated', 'last_working_day' => '2026-09-15']);
+    // Still "active" but past the last working day (the leave calendar leaves them out too).
+    dnEmployee(['first_name' => 'Gone', 'dob' => '1991-12-13', 'last_working_day' => '2026-11-20']);
+    // Last working day today: still working.
+    dnEmployee(['first_name' => 'Lastday', 'dob' => '1991-12-20', 'last_working_day' => '2026-12-04']);
+    // Joins later this month: not on the team yet.
+    dnEmployee(['first_name' => 'Future', 'dob' => '1999-12-14', 'status' => 'probation', 'joining_date' => '2026-12-15']);
+    dnEmployee(['first_name' => 'Nodob', 'dob' => null]);
+
+    $people = dnProps($this->actingAs(userWithRole('admin'))->get('/dashboard')->assertOk())['birthdays']['people'];
+
+    expect(array_map(fn ($p) => [explode(' ', $p['name'])[0], $p['day'], $p['is_today']], $people))->toBe([
+        ['Earlier', 2, false],
+        ['Today', 4, true],
+        ['Rabeet', 8, false],
+        ['Lastday', 20, false],
+        ['Moiz', 27, false],
+    ]);
 });
 
 it('decides the month and "today" in the display timezone, not in UTC', function () {

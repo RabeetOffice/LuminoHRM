@@ -83,10 +83,10 @@ class Designation extends Model
 
         $kpis = Kpi::query()->where('designation_id', $this->getKey())->count();
 
+        // The KPI screens were removed (Dec 2026): their rows are history nobody can remove or move any more.
         if ($kpis > 0) {
-            return $kpis === 1
-                ? '1 KPI uses this designation. Remove or move it first.'
-                : "{$kpis} KPIs use this designation. Remove or move them first.";
+            return ($kpis === 1 ? 'A KPI' : "{$kpis} KPIs").' from the old performance module (kept as history) '
+                .($kpis === 1 ? 'uses' : 'use').' this designation, so it cannot be deleted. Rename it instead.';
         }
 
         return null;

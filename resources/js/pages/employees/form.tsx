@@ -602,7 +602,7 @@ function EmployeeFormPage({
                 id="employee-second_manager_id"
                 label="Also reports to (optional)"
                 error={errors.second_manager_id}
-                hint="A second manager. Either manager can approve leave and attendance corrections; the performance review stays with the first."
+                hint="A second manager. Either manager can approve leave and attendance corrections."
             >
                 <ManagerPicker
                     id="employee-second_manager_id"

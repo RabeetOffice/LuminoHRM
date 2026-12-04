@@ -6,6 +6,7 @@ use App\Exceptions\AccountRuleViolation;
 use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
+use App\Models\SalaryIncrement;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\EmployeeAccess;
@@ -47,7 +48,8 @@ class DeleteEmployee
 
             // Payroll rows restrict the delete at the database too; salary history is kept. Re-checked under the lock.
             if ($current->salaryProfiles()->exists() || $current->loans()->exists()
-                || $current->payrollItems()->exists() || $current->openingBalances()->exists()) {
+                || $current->payrollItems()->exists() || $current->openingBalances()->exists()
+                || SalaryIncrement::query()->where('employee_id', $current->getKey())->exists()) {
                 throw new AccountRuleViolation(EmployeeAccess::PAYROLL_MESSAGE);
             }
 

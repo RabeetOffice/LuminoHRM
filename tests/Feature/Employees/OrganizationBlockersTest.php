@@ -30,6 +30,19 @@ it('refuses to delete a designation that employees hold', function () {
     expect(Designation::find($e->designation_id))->not->toBeNull();
 });
 
+it('explains that KPI history (the KPI screens are gone) keeps a designation, without asking to remove the KPIs', function () {
+    $designation = Designation::factory()->create();
+    kpiRow(['designation' => $designation]);
+
+    $this->actingAs(userWithRole('admin'))->delete("/organization/designations/{$designation->id}")
+        ->assertRedirect()
+        ->assertSessionHas('error', 'A KPI from the old performance module (kept as history) uses this designation, so it cannot be deleted. Rename it instead.');
+
+    kpiRow(['designation' => $designation]);
+    expect($designation->deleteBlocker())->toBe('2 KPIs from the old performance module (kept as history) use this designation, so it cannot be deleted. Rename it instead.')
+        ->and(Designation::find($designation->id))->not->toBeNull();
+});
+
 it('checks the blocker before the database', function () {
     $e = Employee::factory()->create();
 

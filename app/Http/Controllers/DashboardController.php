@@ -29,7 +29,8 @@ use Inertia\Response;
  *                  Active + probation employees inside EmployeeAccess::scope (Admin/HR: the company; a Manager:
  *                  their own record + direct reports). A plain Employee gets no key and no tile.
  *   birthdays      {month, label, today, people: [{id, name, designation, department, photo_url, day, is_today}]}  for
- *                  employees.view-all only (the date of birth is restricted). Active + probation people whose birthday
+ *                  employees.view-all only (the date of birth is restricted). Active + probation people working today
+ *                  (joined, not past the last working day, as on the leave calendar) whose birthday
  *                  falls in the current month of the company's display zone, sorted by day; 29 February birthdays show
  *                  on the 28th in other years. Only the day of the month is sent: never the year or the full date.
  *   attendanceToday, lateToday, attendanceTrend
@@ -209,8 +210,8 @@ class DashboardController extends Controller
     }
 
     /**
-     * Everyone (active or probation) whose birthday falls in the current month of the company's display zone, sorted by
-     * day then name. Each person carries only the day of the month (never the year or the full date).
+     * Everyone working today (active or probation, joined, not past the last working day) whose birthday falls in the
+     * current month of the company's display zone, sorted by day then name. Each person carries only the day of the month (never the year or the full date).
      *
      * @return array{month: int, label: string, today: int, people: list<array{id: int, name: string, designation: string|null, department: string|null, photo_url: string|null, day: int, is_today: bool}>}
      */
@@ -221,9 +222,14 @@ class DashboardController extends Controller
         $day = (int) $today->format('j');
         // Born on 29 February: celebrated on 28 February when this year has no 29th.
         $leapless = $month === 2 && ! $today->isLeapYear();
+        $date = $today->format('Y-m-d');
 
         $people = $access->scope(Employee::query())
             ->whereIn('status', self::COUNTED)
+            // Working today, as on the leave calendar: not past their last working day, and already started. "<"
+            // tomorrow, not "<=" today: SQLite may hold "Y-m-d 00:00:00".
+            ->where(fn ($q) => $q->whereNull('last_working_day')->orWhere('last_working_day', '>=', $date))
+            ->where('joining_date', '<', $today->copy()->addDay()->format('Y-m-d'))
             ->whereNotNull('dob')
             ->whereMonth('dob', $month)
             // dob is read only to work out the day of the month; it is never sent.

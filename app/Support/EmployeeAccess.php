@@ -8,6 +8,7 @@ use App\Models\Kpi;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\Review;
+use App\Models\SalaryIncrement;
 use App\Models\User;
 use App\Support\Leave\LeaveDays;
 use Illuminate\Database\Eloquent\Builder;
@@ -131,9 +132,10 @@ class EmployeeAccess
             $blockers[] = self::LEAVE_ADJUSTMENTS_MESSAGE;
         }
 
-        // Payroll rows restrict the delete at the database; salary history is kept.
+        // Payroll rows (increment decisions included) restrict the delete at the database; salary history is kept.
         if ($employee->salaryProfiles()->exists() || $employee->loans()->exists()
-            || $employee->openingBalances()->exists() || $employee->payrollItems()->exists()) {
+            || $employee->openingBalances()->exists() || $employee->payrollItems()->exists()
+            || SalaryIncrement::query()->where('employee_id', $employee->getKey())->exists()) {
             $blockers[] = self::PAYROLL_MESSAGE;
         }
 

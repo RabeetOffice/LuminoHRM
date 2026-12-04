@@ -10,6 +10,7 @@ import {
     layoutNodes,
     lineProblem,
     openingView,
+    undoFor,
     wouldLoop,
 } from '@/lib/org-layout';
 import type { Layout } from '@/lib/org-layout';
@@ -233,6 +234,32 @@ describe('loops and line problems', () => {
         expect(
             applyLine(nodes, 3, { second_manager_id: 1 })[2].second_manager_id,
         ).toBe(1);
+    });
+});
+
+describe('undoFor', () => {
+    const p = (manager_id: number | null, second_manager_id: number | null) =>
+        person(9, manager_id, { second_manager_id });
+
+    it('sends back only the line the change touched', () => {
+        // Adding a second manager: the first manager (drawn, maybe a stand-in for a hidden one) is never sent.
+        expect(undoFor(p(2, null), { second_manager_id: 5 })).toEqual({
+            second_manager_id: null,
+        });
+        // Moving the first manager leaves a second manager the chart does not show alone.
+        expect(undoFor(p(2, null), { manager_id: 3 })).toEqual({
+            manager_id: 2,
+        });
+    });
+
+    it('restores the second manager too when the change cleared the first', () => {
+        expect(undoFor(p(2, 4), { manager_id: null })).toEqual({
+            manager_id: 2,
+            second_manager_id: 4,
+        });
+        expect(undoFor(p(2, null), { manager_id: null })).toEqual({
+            manager_id: 2,
+        });
     });
 });
 

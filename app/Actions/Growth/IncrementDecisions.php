@@ -47,6 +47,7 @@ class IncrementDecisions
     {
         return DB::transaction(function () use ($by, $employee, $data): SalaryIncrement {
             $locked = $this->lockEmployee($by, $employee->id);
+            $this->checkEmployed($locked, 'increment');
 
             if (SalaryIncrement::query()->where('employee_id', $locked->id)->where('status', 'pending')->exists()) {
                 throw ValidationException::withMessages(['increment' => "{$locked->full_name} already has a proposal waiting. Approve or reject it first."]);
@@ -91,6 +92,7 @@ class IncrementDecisions
         return DB::transaction(function () use ($by, $increment): SalaryIncrement {
             $locked = $this->lockEmployee($by, $increment->employee_id);
             $current = $this->lockPending($increment);
+            $this->checkEmployed($locked, 'increment');
             $month = (string) $current->effective_month;
             $this->checkMonth($locked, $month);
 
@@ -160,6 +162,7 @@ class IncrementDecisions
     {
         return DB::transaction(function () use ($by, $employee, $reason): SalaryIncrement {
             $locked = $this->lockEmployee($by, $employee->id);
+            $this->checkEmployed($locked, 'reason');
 
             if (SalaryIncrement::query()->where('employee_id', $locked->id)->where('status', 'pending')->exists()) {
                 throw ValidationException::withMessages(['reason' => 'A proposal is waiting. Approve or reject it before skipping the cycle.']);
@@ -230,6 +233,21 @@ class IncrementDecisions
         }
 
         return $locked;
+    }
+
+    /**
+     * Increments are for people employed now (active or probation, not past the last working day), as on the roster. A
+     * pending proposal of someone who has left can still be rejected. Read after the employee lock.
+     *
+     * @throws ValidationException
+     */
+    private function checkEmployed(Employee $employee, string $key): void
+    {
+        $lastDay = $employee->last_working_day?->format('Y-m-d');
+
+        if (! in_array($employee->status, IncrementSchedule::EMPLOYED, true) || ($lastDay !== null && $lastDay < IncrementSchedule::today())) {
+            throw ValidationException::withMessages([$key => $employee->full_name.' is no longer employed, so there is no increment to decide.']);
+        }
     }
 
     /** @throws ValidationException */

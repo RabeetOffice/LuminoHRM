@@ -117,6 +117,23 @@ it('refuses the whole run when one person is invalid, naming the cell, and saves
         ->and($taken->fresh()->cnic)->toBe('3520299999999');
 });
 
+it('refuses the same new CNIC typed on two rows per cell, not with a server error', function () {
+    [$a, $b, $c] = sheetPeople();
+
+    $response = $this->actingAs(userWithRole('hr'))->postJson(route('employees.sheet.update'), ['edits' => [
+        $a->id => ['cnic' => '35202-7777777-1'],
+        $b->id => ['cnic' => '3520277777771'],
+        $c->id => ['phone' => '0399-9999999'],
+    ]])->assertUnprocessable();
+
+    $response->assertJsonValidationErrors(["edits.{$a->id}.cnic", "edits.{$b->id}.cnic"]);
+
+    expect($response->json('errors'))->not->toHaveKey("edits.{$c->id}.phone")
+        ->and($a->fresh()->cnic)->not->toBe('3520277777771')
+        ->and($b->fresh()->cnic)->not->toBe('3520277777771')
+        ->and($c->fresh()->phone)->toBe('0300-0000000');
+});
+
 it('rolls back people already written when a later person is refused by the writer', function () {
     // Two people made to report to each other in one run: each is fine against the stored lines, the second closes the loop.
     [$a, $b] = sheetPeople(2);

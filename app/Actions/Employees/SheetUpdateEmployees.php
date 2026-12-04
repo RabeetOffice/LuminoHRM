@@ -108,6 +108,24 @@ class SheetUpdateEmployees
                 }
             }
 
+            // The CNIC rule reads the stored records only: the same CNIC typed on two rows of this save would pass it and
+            // then fail at the unique index (a 500). Both cells are refused instead.
+            $cnics = [];
+
+            foreach ($changed as $id => $attributes) {
+                if (isset($attributes['cnic']) && is_string($attributes['cnic']) && $attributes['cnic'] !== '') {
+                    $cnics[$attributes['cnic']][] = $id;
+                }
+            }
+
+            foreach ($cnics as $sameIds) {
+                if (count($sameIds) > 1) {
+                    foreach ($sameIds as $id) {
+                        $errors["edits.{$id}.cnic"] ??= 'Two rows have this CNIC. Each employee needs their own.';
+                    }
+                }
+            }
+
             // Only people who passed the rules are written; the writer's own refusals (payroll lock, a loop made by
             // two changes of this same run) are collected per cell too.
             foreach ($changed as $id => $attributes) {

@@ -95,6 +95,23 @@ it('disables and unlinks the login when the email is cleared, and audits it', fu
         ->and(Activity::where('log_name', 'employees')->where('description', 'Employee updated')->count())->toBe(1);
 });
 
+it('gives the sign-in back when the cleared email is added again, but not to someone who has left', function (string $status, bool $active) {
+    $hr = userWithRole('hr');
+    $user = userWithRole('employee');
+    $employee = employeeFor($user);
+    $email = $employee->email;
+
+    $this->actingAs($hr)->put("/employees/{$employee->id}", oeEditPayload($employee, ['email' => '']))->assertSessionHasNoErrors();
+    expect($user->fresh()->is_active)->toBeFalse();
+
+    $employee->forceFill(['status' => $status])->save();
+    $this->actingAs($hr)->put("/employees/{$employee->id}", oeEditPayload($employee->fresh(), ['email' => $email]))->assertSessionHasNoErrors();
+
+    $user->refresh();
+    expect($user->employee_id)->toBe($employee->id)
+        ->and($user->is_active)->toBe($active);
+})->with([['active', true], ['probation', true], ['resigned', false]]);
+
 it('lets only an Admin clear the email of an Admin or HR login', function () {
     $target = userWithRole('hr');
     $employee = employeeFor($target);

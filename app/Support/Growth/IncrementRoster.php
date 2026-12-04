@@ -8,7 +8,7 @@ use App\Support\EmployeeFiles;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Everyone employed now (active or probation) with their increment due month, as the Increments page, the dashboard card
+ * Everyone employed now (active or probation, not past the last working day) with their increment due month, as the Increments page, the dashboard card
  * and the daily reminder read it. Three queries whatever the number of people: the people (with designation and
  * department), their last approved increments, and their pending proposals.
  *
@@ -25,6 +25,8 @@ final class IncrementRoster
     {
         $query = Employee::query()
             ->whereIn('status', IncrementSchedule::EMPLOYED)
+            // Not someone still marked active after their last working day (the rest of the app treats them as gone).
+            ->where(fn (Builder $q) => $q->whereNull('last_working_day')->orWhere('last_working_day', '>=', $today))
             ->whereNotNull('joining_date')
             ->with(['designation:id,name', 'department:id,name']);
 

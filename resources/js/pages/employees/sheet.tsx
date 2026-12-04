@@ -158,15 +158,19 @@ export default function EmployeesSheet({
         http.submit(update(), {
             onSuccess: (response) => {
                 const { changed, warnings } = response.data;
+                const saved = `${plural(changed, 'employee', 'employees')} updated.${warnings.length > 0 ? ` ${warnings.join(' ')}` : ''}`;
 
                 // Reload the stored values (the server tidies some, such as a CNIC's dashes), then drop the edits.
+                // The notice is set after the reset, which clears it: the warnings (leave overdrawn, days refunded)
+                // must stay on screen.
                 router.reload({
                     only: ['rows', 'total'],
-                    onSuccess: reset,
+                    onSuccess: () => {
+                        reset();
+                        setNotice(saved);
+                    },
                 });
-                setNotice(
-                    `${plural(changed, 'employee', 'employees')} updated.${warnings.length > 0 ? ` ${warnings.join(' ')}` : ''}`,
-                );
+                setNotice(saved);
             },
             onError: (bag) => {
                 const cellErrors: Record<string, string> = {};

@@ -58,6 +58,7 @@ import {
     layoutChart,
     lineProblem,
     openingView,
+    undoFor,
 } from '@/lib/org-layout';
 import type { LineChange } from '@/lib/org-layout';
 import { saveLine } from '@/lib/org-lines';
@@ -92,7 +93,7 @@ const EMPTY = new Set<number>();
 /** A big company opens with everything from the third level down folded (the cards stay readable). */
 const FOLD_ABOVE = 150;
 
-type Undo = { person: number; before: Required<LineChange> };
+type Undo = { person: number; before: LineChange };
 type Pending = { person: number; manager: number; x: number; y: number };
 
 /** The people to fold when a big company opens: everyone with reports from the third level down. */
@@ -249,10 +250,7 @@ function Chart({ nodes: serverNodes, canEdit }: Props) {
                 return;
             }
 
-            const before = {
-                manager_id: current.manager_id,
-                second_manager_id: current.second_manager_id ?? null,
-            };
+            const before = undoFor(current, change);
             setPeople((all) => applyLine(all, person, change));
 
             const entry: Undo = { person, before };

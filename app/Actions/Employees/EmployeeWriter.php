@@ -309,6 +309,13 @@ class EmployeeWriter
 
         $existing->forceFill(['employee_id' => $employee->getKey()])->save();
         $this->updateAccount->handle($existing, $employee->full_name, $employee->email, $role ?? $current ?? EmployeeRoles::DEFAULT, actor: $by);
+
+        // A login released when the company email was cleared (releaseLogin) was disabled with it: giving the email
+        // back gives the sign-in back, unless the person has left (their login stays off, as a status change leaves it).
+        if (! $existing->is_active && ! in_array($employee->status, ChangeEmployeeStatus::DISABLING, true)) {
+            $this->setActive->handle($existing, true, $by);
+        }
+
         $this->linkedExisting = true;
 
         return $existing;
@@ -316,7 +323,7 @@ class EmployeeWriter
 
     /**
      * The company email was cleared: the person can no longer sign in. The account is disabled (SetUserActive: sessions
-     * end, the last-admin rule applies) and unlinked, and keeps its own email, so a later link by that email still works.
+     * end, the last-admin rule applies) and unlinked, and keeps its own email, so adding that email back links it again (and enables it, provideLogin).
      * The caller has already checked EmployeeRoles::mayTouchAccount.
      */
     public function releaseLogin(User $account, User $by): void
