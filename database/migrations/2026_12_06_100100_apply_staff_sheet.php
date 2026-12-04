@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\Log;
 //   - The six people the sheet lists as terminated who were still active here become Terminated (login disabled, last
 //     working day left for HR to fill).
 //   - Attendance from 2026-12-01 is decided again with the new shifts. One audit entry lists what was done and skipped.
+// 1.9.0 (the owner's corrections of 2026-12-04, applied again by 2026_12_07_100200): the lists below are the current
+// truth - Ireland Publishing House under Sales, Moeed and Haroon there, Hira a writer under Soonhan, Shaheer reporting to
+// Usman, Noman on UK hours, Ujala inactive, Sami removed.
 // Query builder for the data (no model events), the app's own action to disable a login. Running it again changes
 // nothing new. Test databases start empty, so up() does nothing under the test runner; tests call apply() directly.
 return new class extends Migration
@@ -55,6 +58,7 @@ return new class extends Migration
         'nsp' => ['Northern Star Press', 'sales', ['Ireland', 'UK & Ireland Sales']],
         'vam' => ['Viral Advice Media', 'sales', []],
         'au' => ['Australia', 'sales', ['Australia Sales']],
+        'iph' => ['Ireland Publishing House', 'sales', []],
     ];
 
     /** department key => [designation => job description] */
@@ -88,7 +92,6 @@ return new class extends Migration
         ],
         'designing' => [
             'Graphic Designer' => "Designs visuals for clients and the company.\n- Designs book covers, social media posts, ads and brand material.\n- Turns briefs into designs and revises them on feedback.\n- Prepares print- and web-ready files.\n- Reports to the Head of Production.",
-            'Illustrator' => "Draws illustrations for books and campaigns.\n- Creates children's book illustrations, characters and artwork.\n- Works from briefs and author feedback.\n- Prepares final artwork files for print and digital.\n- Reports to the Head of Production.",
         ],
         'editing' => [
             'Video Editor' => "Edits video for clients and the company.\n- Edits book trailers, reels, ads and social media videos.\n- Adds motion graphics, sound and captions.\n- Revises edits on feedback and exports for each platform.\n- Reports to the Head of Production.",
@@ -105,7 +108,6 @@ return new class extends Migration
         ],
         'ukph' => [
             'Upsell Executive' => "Leads upselling for UK Publishing House.\n- Sells further services to existing clients.\n- Manages the unit's sales team and their targets.\n- Keeps client relationships and closes high-value deals.\n- Reports monthly sales against target.",
-            'Senior Sales Manager' => "Senior seller for UK Publishing House.\n- Closes new and existing client deals.\n- Guides front sellers on pitches and follow-ups.\n- Meets the monthly sales target.\n- Reports to the unit head.",
             'Project Manager' => "Manages client projects after the sale.\n- Is the client's main contact from start to delivery.\n- Coordinates writers, designers and publishers and tracks deadlines.\n- Collects approvals and payments and upsells where it fits.\n- Keeps the client happy until delivery.",
             'Front Sales' => "Closes new clients.\n- Handles leads by phone, chat and email.\n- Explains services, sends proposals and closes deals.\n- Meets the monthly sales target.\n- Hands closed clients to a Project Manager.",
             'Sales Executive' => "Supports sales.\n- Follows up leads and books calls.\n- Sends quotes and information to prospects.\n- Keeps the lead records up to date.\n- Helps the sellers close deals.",
@@ -118,6 +120,10 @@ return new class extends Migration
         'vam' => [
             'Business Development Representative (BDR)' => "Finds new business for Viral Advice Media.\n- Researches and contacts potential clients (outbound).\n- Qualifies leads and books meetings for the closers.\n- Keeps the lead records up to date.\n- Meets the monthly target.",
             'Sales Development Representative (SDR)' => "Works inbound leads for Viral Advice Media.\n- Responds to new leads quickly by phone, chat and email.\n- Qualifies leads and books calls for the closers.\n- Keeps the lead records up to date.\n- Meets the monthly target.",
+        ],
+        'iph' => [
+            'Senior Sales Manager' => "Leads Ireland Publishing House (the Ireland market).\n- Closes new and existing client deals for the Ireland brand.\n- Leads and coaches the unit's front sellers.\n- Meets the unit's monthly sales target (EUR).\n- Reports sales results to management.",
+            'Front Sales' => "Closes new clients for Ireland Publishing House.\n- Handles leads by phone, chat and email.\n- Explains services, sends proposals and closes deals.\n- Meets the monthly sales target (EUR).\n- Reports to the unit head.",
         ],
         'au' => [
             'Vice President' => "Leads the Australia sales unit.\n- Sets the unit's targets and leads its sellers and Project Managers.\n- Closes high-value deals.\n- Coaches the team and reviews their pipelines.\n- Reports sales results to management.",
@@ -152,7 +158,7 @@ return new class extends Migration
         ['LUM-018', 'content', 'Sr. Creative Writer', 'LUM-041', 'LUM-039', 'production', false, 'active', 'full_time'],
         ['LUM-085', 'content', 'Content Writer', 'LUM-041', 'LUM-039', 'production', false, 'probation', 'full_time'],
         ['LUM-103', 'content', 'Sr. Ebook Editor', 'LUM-041', 'LUM-039', 'production', false, 'probation', 'full_time'],
-        ['LUM-066', 'content', 'Publisher & Formatter', 'LUM-041', 'LUM-039', 'production', false, 'active', 'full_time'],
+        ['LUM-066', 'content', 'Publisher & Formatter', 'LUM-039', null, 'production', false, 'active', 'full_time'],
         ['LUM-026', 'social', 'Social Media Manager', 'LUM-039', null, '9-2', false, 'active', 'full_time'],
         ['LUM-037', 'social', 'Social Media Manager', 'LUM-039', null, 'production', false, 'active', 'full_time'],
         ['LUM-067', 'social', 'Social Media Manager', 'LUM-039', null, 'wfh', true, 'probation', 'full_time'],
@@ -169,7 +175,7 @@ return new class extends Migration
         ['LUM-038', 'designing', 'Graphic Designer', 'LUM-039', null, 'production', false, 'active', 'full_time'],
         ['LUM-058', 'designing', 'Graphic Designer', 'LUM-039', null, 'production', false, 'active', 'full_time'],
         ['LUM-077', 'designing', 'Graphic Designer', 'LUM-039', null, 'production', false, 'probation', 'full_time'],
-        ['LUM-105', 'designing', 'Illustrator', 'LUM-039', null, 'wfh', true, 'probation', 'full_time'],
+        ['LUM-105', 'content', 'Content Writer', 'LUM-041', 'LUM-039', 'wfh', true, 'probation', 'full_time'],
         ['LUM-062', 'editing', 'Video Editor', 'LUM-039', null, 'production', false, 'active', 'full_time'],
         ['LUM-068', 'editing', 'Jr. Video Editor', 'LUM-039', null, 'production', false, 'probation', 'full_time'],
         // HR, IT, Accounts
@@ -178,22 +184,23 @@ return new class extends Migration
         ['LUM-084', 'accounts', 'Accountant', null, null, '5-10pm', false, 'probation', 'full_time'],
         // Sales: UK Publishing House
         ['LUM-003', 'ukph', 'Upsell Executive', null, null, 'uk', false, 'active', 'full_time'],
-        ['LUM-031', 'ukph', 'Senior Sales Manager', 'LUM-003', null, 'uk', false, 'active', 'full_time'],
         ['LUM-004', 'ukph', 'Project Manager', 'LUM-003', null, 'uk', false, 'active', 'full_time'],
         ['LUM-035', 'ukph', 'Project Manager', 'LUM-003', null, 'uk', false, 'active', 'full_time'],
         ['LUM-089', 'ukph', 'Project Manager', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
         ['LUM-092', 'ukph', 'Project Manager', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
         ['LUM-086', 'ukph', 'Front Sales', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
         ['LUM-094', 'ukph', 'Front Sales', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
-        ['LUM-099', 'ukph', 'Front Sales', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
         ['LUM-090', 'ukph', 'Sales Executive', 'LUM-003', null, 'uk', false, 'probation', 'full_time'],
         // Sales: Northern Star Press
         ['LUM-079', 'nsp', 'AVP - Upsell', null, null, 'uk', false, 'probation', 'full_time'],
         ['LUM-080', 'nsp', 'AVP - Front Sales', null, null, 'uk', false, 'probation', 'full_time'],
         ['LUM-095', 'nsp', 'Project Manager', 'LUM-079', null, 'uk', false, 'probation', 'full_time'],
-        // Sales: Viral Advice Media (4 PM - 1 AM crosses midnight, which a shift cannot: their shift is kept)
-        ['LUM-070', 'vam', 'Business Development Representative (BDR)', null, null, null, false, 'probation', 'full_time'],
-        ['LUM-071', 'vam', 'Sales Development Representative (SDR)', null, null, null, false, 'probation', 'full_time'],
+        // Sales: Ireland Publishing House (1.9.0: Moeed runs the Ireland market, Haroon under him)
+        ['LUM-031', 'iph', 'Senior Sales Manager', null, null, 'uk', false, 'active', 'full_time'],
+        ['LUM-099', 'iph', 'Front Sales', 'LUM-031', null, 'uk', false, 'probation', 'full_time'],
+        // Sales: Viral Advice Media (1.9.0: Noman works UK hours; Ujala is inactive, so her shift is kept)
+        ['LUM-070', 'vam', 'Business Development Representative (BDR)', null, null, 'uk', false, 'probation', 'full_time'],
+        ['LUM-071', 'vam', 'Sales Development Representative (SDR)', null, null, null, false, 'inactive', 'full_time'],
         // Sales: Australia
         ['LUM-088', 'au', 'Vice President', null, null, '5-2', false, 'probation', 'full_time'],
         ['LUM-060', 'au', 'Upseller', 'LUM-088', null, '6-3', false, 'active', 'full_time'],
@@ -207,7 +214,6 @@ return new class extends Migration
         ['LUM-076', 'au', 'Vice President', null, null, null, false, 'terminated', 'full_time'],
         ['LUM-097', 'au', 'Project Manager', 'LUM-088', null, null, false, 'terminated', 'full_time'],
         ['LUM-101', 'au', 'Sales Development Representative (SDR)', 'LUM-088', null, null, false, 'terminated', 'full_time'],
-        ['LUM-100', 'au', 'Front Sales', 'LUM-088', null, null, false, 'terminated', 'full_time'],
         ['LUM-072', 'au', 'Project Manager', 'LUM-088', null, null, false, null, 'full_time'],
     ];
 
@@ -215,7 +221,7 @@ return new class extends Migration
     private const HEADS = [
         'production' => 'LUM-039', 'content' => 'LUM-041', 'seo' => 'LUM-027', 'technical' => 'LUM-045',
         'hr' => 'LUM-010', 'it' => 'LUM-093', 'accounts' => 'LUM-084', 'ukph' => 'LUM-003', 'nsp' => 'LUM-079',
-        'au' => 'LUM-088',
+        'au' => 'LUM-088', 'iph' => 'LUM-031',
     ];
 
     /** @var array<string, list<string>> */
@@ -324,7 +330,7 @@ return new class extends Migration
                     if (! $gone) {
                         $leavers[] = (int) $id;
                     }
-                } elseif ($status !== null && $gone) {
+                } elseif ($status !== null && $gone && $status !== $row->status) {
                     // Left in the HRM but active in the sheet: bringing someone back also needs their login, so HR does it.
                     $this->report['left_in_hrm_but_active_in_sheet'][] = $code;
                 } elseif ($status !== null) {
