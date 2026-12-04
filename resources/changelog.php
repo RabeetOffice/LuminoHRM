@@ -18,6 +18,16 @@
 
 return [
     [
+        'version' => '1.10.0',
+        'date' => '2026-12-04',
+        'title' => 'Arrange the organization chart freely',
+        'changes' => [
+            ['new', 'Organization chart > Arrange: drag any card wherever you want and it stays there (Shift to move several, arrow keys to nudge). The layout is saved for everyone.'],
+            ['improved', 'Who reports to whom changes only by drawing a line from a manager\'s bottom dot to a person\'s top dot, so moving cards never changes reporting lines.'],
+            ['new', 'Auto arrange puts the chart back into a tidy tree; Undo covers moves and line changes.'],
+        ],
+    ],
+    [
         'version' => '1.9.0',
         'date' => '2026-12-04',
         'title' => 'Salary increments, sheet editing, a clearer org chart and roles',
