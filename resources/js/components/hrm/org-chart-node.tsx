@@ -1,155 +1,155 @@
 import { Link } from '@inertiajs/react';
-import { ChevronDown, CornerDownRight } from 'lucide-react';
-import { memo } from 'react';
+import {
+    BaseEdge,
+    EdgeLabelRenderer,
+    Handle,
+    Position,
+    getBezierPath,
+} from '@xyflow/react';
+import type { EdgeProps, Node, NodeProps } from '@xyflow/react';
+import { ChevronDown, X } from 'lucide-react';
+import { createContext, memo, useContext } from 'react';
 import type { CSSProperties } from 'react';
 import { Avatar } from '@/components/hrm/avatar';
-import { countReports, departmentColour } from '@/lib/org-tree';
-import type { OrgTreeNode } from '@/lib/org-tree';
+import { CARD_H, CARD_W, TRUNK, V_GAP } from '@/lib/org-layout';
+import type { OrgNode } from '@/lib/org-tree';
 import { cn } from '@/lib/utils';
 import { show } from '@/routes/employees';
 
-type Props = {
-    node: OrgTreeNode;
-    /** 1 for a root. Sets aria-level and whether connector lines are drawn above the card. */
-    level: number;
-    /** Ids of the people whose reports are showing. */
-    open: ReadonlySet<number>;
-    /** Ids of the people matching the search (their cards are highlighted). */
+/** What every card and line of the chart needs from the page (one object, so the nodes themselves stay small). */
+export type ChartContextValue = {
+    /** Edit lines is on: handles show, cards can be dropped on each other, lines can be removed. */
+    editing: boolean;
+    /** Ids matching the search. */
     matches: ReadonlySet<number>;
-    /** Everyone's name by id (for the "also reports to" note). */
-    names: ReadonlyMap<number, string>;
+    /** The card a dragged card is over right now. */
+    dropTarget: number | null;
     onToggle: (id: number) => void;
+    onRemove: (person: number, second: boolean) => void;
 };
+
+export const ChartContext = createContext<ChartContextValue>({
+    editing: false,
+    matches: new Set(),
+    dropTarget: null,
+    onToggle: () => {},
+    onRemove: () => {},
+});
 
 /** "4 reports" / "1 report". */
 export function reportsLabel(count: number): string {
     return `${count} ${count === 1 ? 'report' : 'reports'}`;
 }
 
-/**
- * One person on the organization chart and, when open, their reports below. A closed branch is not mounted at all,
- * so a large company costs only what is on screen. Lines between a manager and their reports are CSS borders with
- * rounded elbows: the group draws the line down from the manager, and each report draws its half of the bar above it
- * plus the line down to its own card (the first and last report curve into their card instead of running on; an only
- * report gets a straight line).
- */
-export const OrgChartNode = memo(function OrgChartNode({
-    node,
-    level,
-    open,
-    matches,
-    names,
-    onToggle,
-}: Props) {
-    const reports = countReports(node);
-    const isOpen = reports > 0 && open.has(node.id);
-    const matched = matches.has(node.id);
-    const colour = departmentColour(node.department);
-    const alsoReportsTo =
-        node.second_manager_id != null
-            ? names.get(node.second_manager_id)
-            : undefined;
+export type PersonData = {
+    person: OrgNode;
+    /** Direct reports (shown or hidden by a collapsed branch). */
+    reports: number;
+    open: boolean;
+    colour: string;
+};
+
+export type PersonNodeType = Node<PersonData, 'person'>;
+
+/** One person: department stripe, photo or initials, name, designation, department and the report count. */
+export const PersonNode = memo(function PersonNode({
+    data,
+}: NodeProps<PersonNodeType>) {
+    const { editing, matches, dropTarget, onToggle } = useContext(ChartContext);
+    const { person, reports, open, colour } = data;
+    const matched = matches.has(person.id);
+    const target = dropTarget === person.id;
+
+    const handle = cn(
+        '!size-4 !border-2 !border-primary !bg-background !transition-transform hover:!scale-125',
+        !editing && '!pointer-events-none !opacity-0',
+    );
 
     return (
-        <li
-            role="treeitem"
-            aria-level={level}
-            aria-expanded={reports > 0 ? isOpen : undefined}
+        <div
+            data-node-id={person.id}
+            data-match={matched ? 'true' : undefined}
+            style={
+                {
+                    '--dept': colour,
+                    width: CARD_W,
+                    height: CARD_H,
+                } as CSSProperties
+            }
             className={cn(
-                'relative flex flex-col items-center px-3',
-                level > 1 &&
-                    cn(
-                        "pt-8 before:absolute before:top-0 before:right-1/2 before:h-8 before:w-1/2 before:border-t-[1.5px] before:content-[''] after:absolute after:top-0 after:left-1/2 after:h-8 after:w-1/2 after:border-t-[1.5px] after:border-l-[1.5px] after:content-['']",
-                        'before:border-muted-foreground/35 after:border-muted-foreground/35',
-                        // First report: no bar to its left, the line curves down into the card.
-                        'first:before:border-t-0 first:after:rounded-tl-2xl',
-                        // Last report: no bar to its right, its left half curves down into the card.
-                        'last:before:rounded-tr-2xl last:before:border-r-[1.5px] last:after:border-0',
-                        // Only report: one straight line down.
-                        'only:before:hidden only:after:rounded-none only:after:border-t-0 only:after:border-l-[1.5px]',
-                    ),
+                'relative flex flex-col justify-center gap-2 overflow-visible rounded-xl border bg-card py-2.5 pr-3 pl-5 text-left shadow-sm transition-[box-shadow,border-color] duration-200 hover:shadow-md',
+                editing && 'cursor-grab',
+                matched && 'border-primary shadow-md ring-4 ring-primary/25',
+                target &&
+                    'border-emerald-500 shadow-md ring-4 ring-emerald-500/30',
             )}
         >
             <div
-                data-node-id={node.id}
-                data-root={level === 1 ? 'true' : undefined}
-                data-match={matched ? 'true' : undefined}
-                style={{ '--dept': colour } as CSSProperties}
-                className={cn(
-                    'relative w-60 rounded-2xl border bg-card text-left shadow-sm transition-[box-shadow,border-color] duration-200 hover:shadow-md',
-                    matched &&
-                        'border-primary shadow-md ring-4 ring-primary/25',
-                )}
-            >
-                {/* Department accent */}
-                <div
-                    aria-hidden="true"
-                    className="h-1.5 rounded-t-2xl bg-(--dept)"
-                />
-                <div className="flex items-center gap-3 px-3.5 pt-3 pb-2.5">
-                    <div className="shrink-0 rounded-full p-0.5 ring-2 ring-(--dept)">
-                        <Avatar
-                            src={node.photo_url}
-                            name={node.name}
-                            size="md"
-                        />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <Link
-                            href={show(node.id)}
-                            title={node.name}
-                            draggable={false}
-                            className="block truncate rounded-sm text-sm leading-tight font-semibold text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                            {node.name}
-                        </Link>
-                        <div
-                            title={node.designation ?? undefined}
-                            className="mt-0.5 truncate text-xs text-muted-foreground"
-                        >
-                            {node.designation ?? 'No designation'}
-                        </div>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 border-t px-3.5 py-2 text-xs">
-                    <span
-                        aria-hidden="true"
-                        className="size-2 shrink-0 rounded-full bg-(--dept)"
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 w-1.5 rounded-l-xl bg-(--dept)"
+            />
+            <Handle
+                type="target"
+                position={Position.Top}
+                isConnectable={editing}
+                className={handle}
+                title="Drop a line here to make someone this person's manager"
+            />
+            <div className="flex items-center gap-3">
+                <div className="shrink-0 rounded-full p-0.5 ring-2 ring-(--dept)">
+                    <Avatar
+                        src={person.photo_url}
+                        name={person.name}
+                        size="md"
                     />
-                    <span
-                        title={node.department ?? undefined}
-                        className="min-w-0 flex-1 truncate text-muted-foreground"
-                    >
-                        {node.department ?? 'No department'}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground/80">
-                        {node.code}
-                    </span>
                 </div>
-                {alsoReportsTo && (
+                <div className="min-w-0 flex-1">
+                    {editing ? (
+                        <div
+                            title={person.name}
+                            className="truncate text-[15px] leading-tight font-semibold"
+                        >
+                            {person.name}
+                        </div>
+                    ) : (
+                        <Link
+                            href={show(person.id)}
+                            title={person.name}
+                            draggable={false}
+                            className="nodrag block truncate rounded-sm text-[15px] leading-tight font-semibold text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                            {person.name}
+                        </Link>
+                    )}
                     <div
-                        title={`Also reports to ${alsoReportsTo}`}
-                        className="flex items-center gap-1.5 border-t border-dashed px-3.5 py-1.5 text-[11px] text-muted-foreground"
+                        title={person.designation ?? undefined}
+                        className="mt-0.5 truncate text-[13px] text-muted-foreground"
                     >
-                        <CornerDownRight
-                            aria-hidden="true"
-                            className="size-3 shrink-0"
-                        />
-                        <span className="truncate">
-                            Also reports to {alsoReportsTo}
-                        </span>
+                        {person.designation ?? 'No designation'}
                     </div>
-                )}
+                </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+                <span
+                    aria-hidden="true"
+                    className="size-2 shrink-0 rounded-full bg-(--dept)"
+                />
+                <span
+                    title={person.department ?? undefined}
+                    className="min-w-0 flex-1 truncate text-muted-foreground"
+                >
+                    {person.department ?? 'No department'}
+                </span>
                 {reports > 0 && (
                     <button
                         type="button"
-                        onClick={() => onToggle(node.id)}
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Hide' : 'Show'} ${reportsLabel(reports)} of ${node.name}`}
-                        title={`${isOpen ? 'Hide' : 'Show'} ${reportsLabel(reports)}`}
+                        onClick={() => onToggle(person.id)}
+                        aria-expanded={open}
+                        aria-label={`${open ? 'Hide' : 'Show'} ${reportsLabel(reports)} of ${person.name}`}
+                        title={`${open ? 'Hide' : 'Show'} ${reportsLabel(reports)}`}
                         className={cn(
-                            'absolute -bottom-3.5 left-1/2 z-10 inline-flex h-7 -translate-x-1/2 items-center gap-1 rounded-full border bg-background px-2.5 text-xs font-semibold tabular-nums shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                            isOpen
+                            'nodrag nopan -my-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-semibold tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                            open
                                 ? 'border-primary/40 text-primary'
                                 : 'text-muted-foreground',
                         )}
@@ -159,34 +159,247 @@ export const OrgChartNode = memo(function OrgChartNode({
                             aria-hidden="true"
                             className={cn(
                                 'size-3.5 transition-transform duration-200',
-                                isOpen && 'rotate-180',
+                                open && 'rotate-180',
                             )}
                         />
                     </button>
                 )}
             </div>
-
-            {isOpen && (
-                <ul
-                    role="group"
-                    className={cn(
-                        "relative flex animate-in pt-8 duration-300 fade-in-0 slide-in-from-top-2 before:absolute before:top-0 before:left-1/2 before:h-8 before:border-l-[1.5px] before:content-[''] motion-reduce:animate-none",
-                        'before:border-muted-foreground/35',
-                    )}
-                >
-                    {node.children.map((child) => (
-                        <OrgChartNode
-                            key={child.id}
-                            node={child}
-                            level={level + 1}
-                            open={open}
-                            matches={matches}
-                            names={names}
-                            onToggle={onToggle}
-                        />
-                    ))}
-                </ul>
-            )}
-        </li>
+            <Handle
+                type="source"
+                position={Position.Bottom}
+                isConnectable={editing}
+                className={handle}
+                title="Drag from here to a person's top dot, or onto their card, to make them report to this person"
+            />
+        </div>
     );
 });
+
+export type BoxData = { label: string; count: number };
+export type BoxNodeType = Node<BoxData, 'box'>;
+
+/** The dashed box behind the people who have no manager and no reports. */
+export const BoxNode = memo(function BoxNode({
+    data,
+    width,
+    height,
+}: NodeProps<BoxNodeType>) {
+    const { editing } = useContext(ChartContext);
+
+    return (
+        <div
+            style={{ width, height }}
+            className="pointer-events-none rounded-2xl border-2 border-dashed border-muted-foreground/30 bg-muted/40"
+        >
+            <div className="flex items-baseline gap-2 px-5 pt-3 text-sm font-semibold">
+                {data.label}
+                <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {data.count}
+                </span>
+                {editing && (
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        Drag a line from a manager onto these people
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+});
+
+export type LineData = {
+    /** The person the line points at (who reports) and whether it is the second line. */
+    person: number;
+    second: boolean;
+    /** The line can be selected and removed. */
+    editable: boolean;
+};
+
+/** A rounded corner of `radius` pixels from the current point towards (cx, cy) ending at (x, y). */
+const corner = (cx: number, cy: number, x: number, y: number) =>
+    ` Q ${cx} ${cy} ${x} ${y}`;
+
+const RADIUS = 14;
+
+const lineClass = (selected: boolean | undefined, second = false) =>
+    cn(
+        'fill-none stroke-[1.75] transition-colors',
+        second
+            ? 'stroke-amber-500 [stroke-dasharray:6_5]'
+            : 'stroke-muted-foreground/70',
+        selected && '!stroke-primary !stroke-[2.5]',
+    );
+
+/** The × on a selected line. */
+function RemoveButton({
+    x,
+    y,
+    data,
+}: {
+    x: number;
+    y: number;
+    data: LineData | undefined;
+}) {
+    const { onRemove } = useContext(ChartContext);
+
+    if (!data) {
+        return null;
+    }
+
+    return (
+        <EdgeLabelRenderer>
+            <button
+                type="button"
+                onClick={() => onRemove(data.person, data.second)}
+                aria-label="Remove this line"
+                title="Remove this line (Delete)"
+                style={{
+                    transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`,
+                }}
+                className="nodrag nopan pointer-events-auto absolute flex size-6 items-center justify-center rounded-full border bg-background text-destructive shadow-md hover:bg-destructive hover:text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+                <X className="size-3.5" />
+            </button>
+        </EdgeLabelRenderer>
+    );
+}
+
+/** The usual manager-to-report curve (a soft S from the bottom dot to the top dot, like n8n). */
+export function TreeEdge({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    selected,
+    data,
+}: EdgeProps) {
+    const [path, labelX, labelY] = getBezierPath({
+        sourceX,
+        sourceY,
+        sourcePosition: Position.Bottom,
+        targetX,
+        targetY,
+        targetPosition: Position.Top,
+        curvature: 0.4,
+    });
+
+    return (
+        <>
+            <BaseEdge
+                path={path}
+                className={lineClass(selected)}
+                interactionWidth={20}
+            />
+            {selected && (
+                <RemoveButton x={labelX} y={labelY} data={data as LineData} />
+            )}
+        </>
+    );
+}
+
+/** The dashed "also reports to" curve. */
+export function SecondEdge({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    selected,
+    data,
+}: EdgeProps) {
+    const [path, labelX, labelY] = getBezierPath({
+        sourceX,
+        sourceY,
+        sourcePosition: Position.Bottom,
+        targetX,
+        targetY,
+        targetPosition: Position.Top,
+        curvature: 0.5,
+    });
+
+    return (
+        <>
+            <BaseEdge
+                path={path}
+                className={lineClass(selected, true)}
+                interactionWidth={20}
+            />
+            {selected && (
+                <RemoveButton x={labelX} y={labelY} data={data as LineData} />
+            )}
+        </>
+    );
+}
+
+/**
+ * Down a manager's column line, then right into the report's left side. The line sits TRUNK inside the manager's left
+ * edge (the report is indented by twice that).
+ */
+export function HangEdge({
+    sourceY,
+    targetX,
+    targetY,
+    selected,
+    data,
+}: EdgeProps) {
+    const left = targetX - CARD_W / 2;
+    const mid = targetY + CARD_H / 2;
+    const trunk = left - TRUNK;
+    const path = `M ${trunk} ${sourceY} V ${mid - RADIUS}${corner(trunk, mid, trunk + RADIUS, mid)} H ${left}`;
+
+    return (
+        <>
+            <BaseEdge
+                path={path}
+                className={lineClass(selected)}
+                interactionWidth={20}
+            />
+            {selected && (
+                <RemoveButton x={left - 12} y={mid} data={data as LineData} />
+            )}
+        </>
+    );
+}
+
+/** Down from the manager, along a bus, then down a column line into the report's left side. */
+export function StackEdge({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    selected,
+    data,
+}: EdgeProps) {
+    const left = targetX - CARD_W / 2;
+    const mid = targetY + CARD_H / 2;
+    const trunk = left - TRUNK;
+    const bus = sourceY + V_GAP / 2;
+    const dx = trunk - sourceX;
+    const dir = Math.sign(dx);
+    let path: string;
+
+    if (Math.abs(dx) < RADIUS * 2) {
+        path = `M ${sourceX} ${sourceY} V ${bus} H ${trunk} V ${mid - RADIUS}`;
+    } else {
+        path =
+            `M ${sourceX} ${sourceY} V ${bus - RADIUS}` +
+            corner(sourceX, bus, sourceX + dir * RADIUS, bus) +
+            ` H ${trunk - dir * RADIUS}` +
+            corner(trunk, bus, trunk, bus + RADIUS) +
+            ` V ${mid - RADIUS}`;
+    }
+
+    path += corner(trunk, mid, trunk + RADIUS, mid) + ` H ${left}`;
+
+    return (
+        <>
+            <BaseEdge
+                path={path}
+                className={lineClass(selected)}
+                interactionWidth={20}
+            />
+            {selected && (
+                <RemoveButton x={left - 12} y={mid} data={data as LineData} />
+            )}
+        </>
+    );
+}

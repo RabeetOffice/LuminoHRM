@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Employees\ChangeReportingLine;
 use App\Models\Employee;
 use App\Support\EmployeeAccess;
 use App\Support\EmployeeFiles;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -66,7 +68,44 @@ class OrganizationChartController extends Controller
             ];
         })->values()->all();
 
-        return Inertia::render('organization-chart/index', ['nodes' => $nodes]);
+        return Inertia::render('organization-chart/index', [
+            'nodes' => $nodes,
+            // Drag-to-connect is the employee edit's permission (it changes manager_id); others get a read-only chart.
+            'canEdit' => $user->can('employees.manage'),
+        ]);
+    }
+
+    /**
+     * PATCH organization-chart/{employee}/manager: set or clear the first and/or second manager (the keys sent are
+     * the ones that change). Same rules and audit as the employee edit (ChangeReportingLine). JSON: the stored ids.
+     */
+    public function manager(Request $request, Employee $employee, ChangeReportingLine $change): JsonResponse
+    {
+        $data = $request->validate([
+            'manager_id' => ['sometimes', 'nullable', 'integer'],
+            'second_manager_id' => ['sometimes', 'nullable', 'integer'],
+        ]);
+        abort_if($data === [], 422, 'Send manager_id or second_manager_id.');
+
+        // Only people the viewer can see (the chart's own scope) may be moved or chosen.
+        $access = new EmployeeAccess($request->user());
+        abort_unless($access->canView($employee), 403);
+
+        foreach ($data as $id) {
+            if ($id !== null) {
+                $other = Employee::query()->whereKey((int) $id)->first();
+                abort_unless($other !== null && $access->canView($other), 422, 'Choose someone on the chart.');
+            }
+        }
+
+        $changed = $change->handle($employee, $data, $request->user());
+        $employee->refresh();
+
+        return response()->json([
+            'changed' => $changed,
+            'manager_id' => $employee->manager_id,
+            'second_manager_id' => $employee->second_manager_id,
+        ]);
     }
 
     /**
