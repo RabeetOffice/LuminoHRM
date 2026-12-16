@@ -18,6 +18,15 @@
 
 return [
     [
+        'version' => '1.11.0',
+        'date' => '2026-12-16',
+        'title' => 'See where you are signed in, and sign out after a password change',
+        'changes' => [
+            ['improved', 'Changing your password now signs you out on every device, this one too: you sign in again with the new password.'],
+            ['new', 'Settings > Security > Where you\'re signed in: every browser and device signed in to your account, with its IP and when it was last active. Sign out any one of them, or all the others at once.'],
+        ],
+    ],
+    [
         'version' => '1.10.0',
         'date' => '2026-12-04',
         'title' => 'Arrange the organization chart freely',

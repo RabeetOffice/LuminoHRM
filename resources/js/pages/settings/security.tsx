@@ -9,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/security';
 import type { Props as ManagePasskeysProps } from '@/components/manage-passkeys';
 import ManagePasskeys from '@/components/manage-passkeys';
+import type { Props as ManageSessionsProps } from '@/components/manage-sessions';
+import ManageSessions from '@/components/manage-sessions';
 import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import ManageTwoFactor from '@/components/manage-two-factor';
 
@@ -16,6 +18,7 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 type Props = {
     passwordRules: string;
 } & ManagePasskeysProps &
+    ManageSessionsProps &
     ManageTwoFactorProps;
 
 export default function Security(props: Props) {
@@ -32,7 +35,7 @@ export default function Security(props: Props) {
                 <Heading
                     variant="small"
                     title="Update password"
-                    description="Ensure your account is using a long, random password to stay secure"
+                    description="Use a long, random password. After you save, you are signed out on every device, this one too, and sign in again with the new password."
                 />
 
                 <Form
@@ -133,6 +136,11 @@ export default function Security(props: Props) {
             <ManagePasskeys
                 canManagePasskeys={props.canManagePasskeys}
                 passkeys={props.passkeys}
+            />
+
+            <ManageSessions
+                canManageSessions={props.canManageSessions}
+                sessions={props.sessions}
             />
         </>
     );

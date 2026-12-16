@@ -3,6 +3,7 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\User;
+use App\Support\ActiveSessions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -94,9 +95,10 @@ class SecurityTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('security.edit'));
+            ->assertRedirect(route('login'));
 
         $this->assertTrue(Hash::check('new-password', $user->refresh()->password));
+        $this->assertGuest();
     }
 
     public function test_correct_password_must_be_provided_to_update_password()
@@ -117,7 +119,7 @@ class SecurityTest extends TestCase
             ->assertRedirect(route('security.edit'));
     }
 
-    public function test_changing_the_password_ends_other_sessions_but_keeps_the_current_one()
+    public function test_changing_the_password_signs_out_everywhere_including_this_browser()
     {
         config(['session.driver' => 'database']);
 
@@ -137,7 +139,7 @@ class SecurityTest extends TestCase
         $this->assertDatabaseMissing('sessions', ['id' => 'other-device']);
         $this->assertDatabaseHas('sessions', ['id' => 'someone-else']);
         $this->assertNotSame('old-token', $user->refresh()->remember_token);
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
     }
 
     public function test_a_failed_password_change_leaves_other_sessions_alone()
@@ -158,10 +160,89 @@ class SecurityTest extends TestCase
         $this->assertDatabaseHas('sessions', ['id' => 'other-device']);
     }
 
-    private function insertSession(string $id, int $userId): void
+    public function test_the_security_page_lists_where_the_user_is_signed_in()
+    {
+        config(['session.driver' => 'database']);
+
+        $user = User::factory()->create();
+        $this->insertSession('phone', $user->id, 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1');
+        $this->insertSession('not-mine', User::factory()->create()->id);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canManageSessions', true)
+                ->has('sessions', 1)
+                ->where('sessions.0.browser', 'Safari')
+                ->where('sessions.0.platform', 'iPhone')
+                ->where('sessions.0.is_current', false)
+                ->missing('sessions.0.id'));
+    }
+
+    public function test_one_other_device_can_be_signed_out()
+    {
+        config(['session.driver' => 'database']);
+
+        $user = User::factory()->create(['remember_token' => 'old-token']);
+        $this->insertSession('phone', $user->id);
+        $this->insertSession('laptop', $user->id);
+
+        $key = ActiveSessions::key('phone');
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->delete(route('sessions.destroy', $key))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'phone']);
+        $this->assertDatabaseHas('sessions', ['id' => 'laptop']);
+        $this->assertNotSame('old-token', $user->refresh()->remember_token);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_another_users_device_cannot_be_signed_out()
+    {
+        config(['session.driver' => 'database']);
+
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $this->insertSession('theirs', $other->id);
+        $key = ActiveSessions::key('theirs');
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->delete(route('sessions.destroy', $key))
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('sessions', ['id' => 'theirs']);
+    }
+
+    public function test_all_other_devices_can_be_signed_out()
+    {
+        config(['session.driver' => 'database']);
+
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $this->insertSession('phone', $user->id);
+        $this->insertSession('laptop', $user->id);
+        $this->insertSession('someone-else', $other->id);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->delete(route('sessions.destroy-others'))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'phone']);
+        $this->assertDatabaseMissing('sessions', ['id' => 'laptop']);
+        $this->assertDatabaseHas('sessions', ['id' => 'someone-else']);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    private function insertSession(string $id, int $userId, string $agent = ''): void
     {
         DB::table('sessions')->insert([
-            'id' => $id, 'user_id' => $userId, 'payload' => 'x', 'last_activity' => time(),
+            'id' => $id, 'user_id' => $userId, 'payload' => 'x', 'last_activity' => time(), 'user_agent' => $agent,
         ]);
     }
 }

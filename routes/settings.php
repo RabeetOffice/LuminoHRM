@@ -25,6 +25,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    // Where you're signed in: sign one device, or all the others, out.
+    Route::delete('settings/sessions/others', [SecurityController::class, 'destroyOtherSessions'])
+        ->middleware(['throttle:6,1', RequirePassword::class])
+        ->name('sessions.destroy-others');
+    Route::delete('settings/sessions/{session}', [SecurityController::class, 'destroySession'])
+        ->middleware(['throttle:20,1', RequirePassword::class])
+        ->where('session', '[a-f0-9]{32}')
+        ->name('sessions.destroy');
+
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 });
 

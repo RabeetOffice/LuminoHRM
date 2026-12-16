@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Support\ActiveSessions;
 use App\Support\Audit\Audit;
 use App\Support\EndOtherSessions;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,6 +43,8 @@ class SecurityController extends Controller
                     ->all()
                 : [],
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'canManageSessions' => ActiveSessions::enabled(),
+            'sessions' => ActiveSessions::list($request->user(), $request->session()->getId()),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {
@@ -53,20 +58,60 @@ class SecurityController extends Controller
     }
 
     /**
-     * Update the user's password.
+     * Update the user's password, then sign out everywhere, this browser too:
+     * the user signs in again with the new password.
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        $request->user()->update([
+        $user = $request->user();
+
+        $user->update([
             'password' => $request->password,
         ]);
 
-        EndOtherSessions::for($request->user(), $request->session()->getId());
-
         // This kit controller fires no event; the new password is never recorded.
-        Audit::tryRecord('auth', 'Password changed', $request->user(), causer: $request->user());
+        Audit::tryRecord('auth', 'Password changed', $user, causer: $user);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
+        EndOtherSessions::for($user);
+
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')
+            ->with('status', __('Your password was changed and you were signed out everywhere. Sign in with your new password.'));
+    }
+
+    /**
+     * Sign one other device out.
+     */
+    public function destroySession(Request $request, string $session): RedirectResponse
+    {
+        $user = $request->user();
+
+        if (! ActiveSessions::end($user, $session, $request->session()->getId())) {
+            abort(404);
+        }
+
+        Audit::tryRecord('auth', 'Signed out another device', $user, causer: $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('That device was signed out.')]);
+
+        return back();
+    }
+
+    /**
+     * Sign out every device except this one.
+     */
+    public function destroyOtherSessions(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $count = ActiveSessions::endOthers($user, $request->session()->getId());
+
+        Audit::tryRecord('auth', 'Signed out all other devices', $user, ['count' => $count], causer: $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('All other devices were signed out.')]);
 
         return back();
     }
